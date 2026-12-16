@@ -1,0 +1,186 @@
+const $=id=>document.getElementById(id), dialog=document.querySelector('dialog')
+const demo=location.protocol==='file:'||location.pathname==='/preview.html'
+const money=n=>'NPR '+n.toLocaleString('en-IN')
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const sizes=['Single','Double','Queen','King','Super King','Kids']
+const views=['Overview','Orders','Products','Inventory']
+const icons=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M4 7h16l1 14H3L4 7ZM8 10V6a4 4 0 0 1 8 0v4','M3 3h9l10 10-9 9L3 12ZM8 8h.1','M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5']
+const names={pending:'Pending',complete:'Completed',cancel:'Cancelled'}
+const day=86400000,offset=20700000
+const dateOf=o=>Date.parse(o.created.replace(' ','T')+'Z')
+const displayDate=o=>new Date(dateOf(o)).toLocaleDateString('en-GB',{timeZone:'Asia/Kathmandu',day:'numeric',month:'short',year:'numeric'})
+let products=[],orders=[],view='Overview',period=7,query='',filter='',selected,locked=false
+const badge=s=>'<span class="badge '+esc(s)+'">'+esc(names[s])+'</span>'
+function sample(){
+ $('mode').className='demo'
+ $('mode').textContent='Preview · Sample data · Changes reset on reload'
+ $('exit').textContent='Reset preview'
+ $('store').hidden=true
+ $('store').style.display='none'
+ products=sizes.map((size,i)=>({sku:'CB-10'+i,size,name:['Blue leaf','Olive floral','Pink blossom','Blue leaf','Olive floral'][i],photo:['blue-leaf','olive-floral','pink-blossom'][i%3]+'.jpg',stock:[19,3,12,8,2][i],price:[1450,1850,2100,2400,2850][i],cotton:'Pure cotton',dimensions:'Sample size'}))
+ for(let i=0;i<30;i++){
+  const count=[5,3,6,4,5,2,3][i%7]
+  for(let j=0;j<count;j++){
+   const p=products[(i+j)%5],qty=j===2?2:1
+   orders.push({id:'DEMO-'+(1284-orders.length),created:new Date(Date.now()-i*day-j*60000).toISOString().slice(0,19),customer:['Anita Shah','Rohan Lama','Priya Rai','Suman Joshi','Maya KC','Bina Thapa'][(i+j)%6],phone:'98••••••••',store:['Kumaripati','Maharajgunj','New Baneshwor'][(i+j)%3],lines:[{...p,qty}],total:p.price*qty,status:i<3&&j===0?'pending':i%4===2&&j===2?'cancel':'complete'})
+  }
+ }
+}
+async function api(path,payload){
+ const res=await fetch('/api/'+path,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{})
+ const result=await res.json()
+ if(!res.ok){
+  if([401,403].includes(res.status)){orders=[];products=[];dialog.close();$('page').replaceChildren();$('body').replaceChildren();locked=true}
+  throw Error(result.error||'Request failed')
+ }
+ return result
+}
+async function refresh(){
+ if(!demo){
+  const data=await api('admin/orders')
+  orders=data.orders
+  products=(await api('products')).items
+ }
+ render()
+}
+function warn(e){
+ if(locked){
+  $('heading').textContent='Admin sign-in required'
+  $('tools').innerHTML='<a class="primary link" href="/">Go to store login →</a>'
+  $('note').textContent='Choose Log in on the storefront and sign in with the admin account.'
+ }else $(dialog.open?'error':'note').textContent=e.message
+}
+function navigate(name,f=''){
+ if(locked)return
+ view=name;query='';filter=f;$('note').textContent='';render()
+}
+function overview(){
+ const today=Math.floor((Date.now()+offset)/day)
+ const data=orders.filter(o=>Math.floor((dateOf(o)+offset)/day)>today-period)
+ const totals=Array(period).fill(0)
+ for(const o of data)if(o.status==='complete')totals[period-1-today+Math.floor((dateOf(o)+offset)/day)]+=o.total
+ const max=Math.ceil(Math.max(1,...totals)/4000)*4000
+ const coords=totals.map((v,i)=>[58+i*500/(period-1),212-v/max*185])
+ const path=coords.map(p=>p.join(',')).join(' ')
+ const chart='<svg class="chart" viewBox="0 0 580 250" role="img" aria-label="Completed order value by order date in rupees"><defs><linearGradient id="shade" x2="0" y2="1"><stop stop-color="#55c3a8" stop-opacity=".34"/><stop offset="1" stop-color="#55c3a8" stop-opacity=".02"/></linearGradient></defs>'+
+ [0,1,2,3,4].map(i=>'<path d="M58 '+(212-i*46.25)+'h500" stroke="#dee8e4" stroke-dasharray="4 4"/><text x="48" y="'+(217-i*46.25)+'" font-size="13" fill="#607573" text-anchor="end">'+i*max/4000+'k</text>').join('')+
+ '<polygon points="58,212 '+path+' 558,212" fill="url(#shade)"/><polyline points="'+path+'" stroke="#078375" fill="none" stroke-linejoin="round" stroke-width="3"/>'+
+ coords.map(([x,y],i)=>{
+ const d=new Date((today-period+1+i)*day).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'})
+ return '<circle cx="'+x+'" cy="'+y+'" r="5" fill="white" stroke="#078375" stroke-width="3"><title>'+d+' · '+money(totals[i])+'</title></circle>'+(period===7||i%5===0||i===29?'<text x="'+x+'" y="240" text-anchor="middle" font-size="13" fill="#607573">'+d+'</text>':'')
+ }).join('')+'</svg>'
+ let pos=0
+ const segments=[],keys=['complete','pending','cancel'].map((s,i)=>{
+ const color=['#118578','#edb05b','#da8178'][i],n=data.filter(o=>o.status===s).length
+ const end=pos+n/(data.length||1)*100
+ segments.push(color+' '+pos+'% '+end+'%');pos=end
+ return '<div class="key"><i style="background:'+color+'"></i>'+names[s]+'<b>'+n+'</b></div>'
+ }).join('')
+ return '<div class="stats">'+[['Sales',money(totals.reduce((a,b)=>a+b,0)),'Completed orders'],['Orders',data.length,'Last '+period+' days'],['Pending pickup',orders.filter(o=>o.status==='pending').length,'All open orders'],['Low stock',products.filter(p=>!p.pending&&p.stock<=3).length,'3 units or fewer']].map(([n,v,h])=>'<div class="panel">'+n+'<strong>'+v+'</strong><small>'+h+'</small></div>').join('')+'</div>'+
+ '<div class="charts"><div class="panel"><h2>Sales trend</h2><small>Completed sales by order date · NPR</small>'+chart+'</div><div class="panel"><h2>Order status</h2><div class="donut" style="background:'+(data.length?'conic-gradient('+segments.join(',')+')':'#edf1f0')+'"><b>'+data.length+'<small>Orders</small></b></div>'+keys+'</div></div>'+
+ '<div class="panel"><div class="row"><h2>Recent orders</h2><button class="link" data-view="Orders">View all →</button></div>'+orderTable(orders.slice(0,5))+'</div>'
+}
+function table(labels,rows){
+ return '<div class="scroll"><table><thead><tr>'+labels.map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'
+}
+function orderTable(list){
+ if(!list.length)return '<p class="muted">No orders to show.</p>'
+ return table(['Order','Customer','Pickup','Date','Status','Total',''],list.map(o=>'<tr><td><button data-order="'+esc(o.id)+'">#'+esc(o.id.slice(0,9))+'</button></td><td>'+esc(o.customer)+'</td><td>'+esc(o.store)+'</td><td>'+displayDate(o)+'</td><td>'+badge(o.status)+'</td><td>'+money(o.total)+'</td><td><button data-order="'+esc(o.id)+'">View →</button></td></tr>'))
+}
+function matches(o){return Object.values(o).filter(v=>typeof v==='string'&&!v.startsWith('data:')).join(' ').toLowerCase().includes(query.toLowerCase())}
+function stock(p){if(p.pending)return '<span class="badge pending">Check stock</span>';return '<span class="badge '+(p.stock===0?'cancel':p.stock<=3?'pending':'')+'">'+p.stock+' in stock</span>'}
+function results(){
+ if(view==='Orders')return orderTable(orders.filter(o=>matches(o)&&(!filter||o.status===filter)))
+ const list=products.filter(p=>matches(p)&&(!filter||p.size===filter||filter==='pending'&&p.pending||filter==='low'&&!p.pending&&p.stock<=3))
+ const edit=p=>'<button data-edit="'+esc(p.sku)+'">Edit</button>'
+ if(!list.length)return '<p>No matching products. Add a product or change the filters.</p>'
+ if(view==='Inventory')return table(['Product','SKU','Size','Stock',''],list.map(p=>'<tr><td><div class="item"><img src="'+esc(p.photo)+'" alt="">'+esc(p.name)+'</div></td><td>'+esc(p.sku)+'</td><td>'+esc(p.size)+'</td><td>'+stock(p)+'</td><td>'+edit(p)+'</td></tr>'))
+ return '<div class="cards">'+list.map(p=>'<div class="panel"><img src="'+esc(p.photo)+'" alt=""><h2>'+esc(p.name)+'</h2><p>'+esc(p.size)+' · '+esc(p.cotton)+'</p><b>'+(p.price?money(p.price):'Ask for price')+'</b><div class="row">'+stock(p)+edit(p)+'</div></div>').join('')+'</div>'
+}
+function render(){
+ $('heading').textContent=view
+ document.querySelector('nav').innerHTML=views.map((v,i)=>'<button data-view="'+v+'" class="'+(view===v?'active':'')+'"><svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+v+'</button>').join('')
+ $('tools').innerHTML=(view==='Overview'?'<select id="period" aria-label="Report period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>':'')+'<button id="refresh">Refresh</button>'+(view==='Orders'?'':'<button class="primary" data-edit="">+ Add product</button>')
+ $('refresh').onclick=()=>refresh().catch(warn)
+ if(view==='Overview'){
+ $('period').value=period;$('period').onchange=e=>{period=Number(e.target.value);render()}
+ $('page').innerHTML=overview();return
+ }
+ const options=view==='Orders'?Object.entries(names):[['low','Low stock'],['pending','Check stock'],...sizes.map(s=>[s,s])]
+ $('page').innerHTML='<div class="row"><input id="query" type="search" aria-label="Search" placeholder="Search '+view.toLowerCase()+'"><select id="filter" aria-label="Filter"><option value="">All '+(view==='Orders'?'statuses':'sizes')+'</option>'+options.map(([k,s])=>'<option value="'+k+'">'+s+'</option>').join('')+'</select></div><div id="results" class="'+(view==='Products'?'':'panel')+'">'+results()+'</div>'
+ $('query').value=query;$('filter').value=filter
+ $('query').oninput=e=>{query=e.target.value;$('results').innerHTML=results()}
+ $('filter').onchange=e=>{filter=e.target.value;$('results').innerHTML=results()}
+}
+function modal(title,body){
+ $('title').textContent=title;$('body').innerHTML=body;$('error').textContent=''
+ dialog.showModal()
+}
+function orderDetails(id){
+ const o=orders.find(v=>v.id===id)
+ modal('Order #'+id.slice(0,9),'<p>'+badge(o.status)+' · '+displayDate(o)+'</p><p>'+esc(o.id)+'</p><p><b>'+esc(o.customer)+'</b> · '+esc(o.phone)+'</p><p>Pickup at '+esc(o.store)+'</p><hr>'+o.lines.map(l=>'<p>'+l.qty+' × '+esc(l.name)+' · '+esc(l.size)+' · '+esc(l.cotton)+' · '+money(l.price*l.qty)+'</p>').join('')+'<p><b>Total '+money(o.total)+'</b></p>'+(o.status==='pending'?'<div class="row"><button data-status="cancel">Cancel order</button><button class="primary" data-status="complete">Mark completed</button></div>':''))
+ for(const b of dialog.querySelectorAll('[data-status]'))b.onclick=()=>{
+  const status=b.dataset.status
+  $('body').innerHTML='<p>'+(status==='cancel'?'Cancel this order and return its items to stock?':'Confirm payment and pickup for '+money(o.total)+'?')+'</p><div class="row"><button id="back">Back</button><button id="confirm" class="primary">Confirm</button></div>'
+  $('back').onclick=()=>{dialog.close();orderDetails(id)}
+  $('confirm').onclick=async()=>{
+   $('confirm').disabled=true
+   try{
+    if(demo){
+     o.status=status
+     if(status==='cancel')for(const l of o.lines)products.find(p=>p.sku===l.sku).stock+=l.qty
+    }else await api('admin/order',{id,status})
+    dialog.close();await refresh()
+   }catch(e){warn(e)}
+  }
+ }
+}
+async function resize(file){
+ if(!['image/png','image/jpeg'].includes(file.type)||file.size>12000000)throw Error('Select a JPG or PNG up to 12 MB.')
+ const image=await createImageBitmap(file)
+ const scale=Math.min(1,1400/Math.max(image.width,image.height))
+ const c=document.createElement('canvas')
+ c.width=Math.max(1,Math.round(image.width*scale));c.height=Math.max(1,Math.round(image.height*scale))
+ const ctx=c.getContext('2d')
+ ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(image,0,0,c.width,c.height);image.close()
+ return c.toDataURL('image/jpeg',.84)
+}
+function editor(sku){
+ const p=products.find(v=>v.sku===sku)||{}
+ const field=(label,key,attr='')=>'<label>'+label+'<input name="'+key+'" required maxlength="120" value="'+esc(key==='stock'&&p.pending?'':p[key])+'" '+attr+'></label>'
+ modal(sku?'Edit product':'Add product','<form id="editor"><div class="fields">'+field('Product name','name')+field('SKU','sku','pattern="[A-Za-z0-9_\\-]{1,50}" '+(sku?'readonly':''))+'<label>Size<select name="size">'+sizes.map(s=>'<option '+(s===p.size?'selected':'')+'>'+s+'</option>').join('')+'</select></label>'+field('Fabric','cotton')+field('Dimensions','dimensions','placeholder="Include units"')+field('Price (NPR)','price','type="number" min="1" max="10000000"')+field('Available units','stock','type="number" min="0" max="999999"')+'</div><label>Product photo · JPG or PNG<input type="file" id="upload" accept="image/jpeg,image/png" '+(sku?'':'required')+'></label><div class="row"><small>'+(sku?'Leave blank to keep current photo.':'Use a unique SKU for each size.')+'</small><button class="primary">Save product</button></div></form>')
+ $('editor').onsubmit=async e=>{
+  e.preventDefault()
+  const form=e.target,save=form.querySelector('button')
+  save.disabled=true
+  try{
+   const v=Object.fromEntries(new FormData(form))
+   for(const k in v){v[k]=v[k].trim();if(!v[k])throw Error('Complete all fields.')}
+   if(!sku&&products.some(x=>x.sku===v.sku))throw Error('That SKU already exists.')
+   v.price=Number(v.price);v.stock=Number(v.stock)
+   const file=$('upload').files[0]
+   const image=file?await resize(file):null
+   if(demo){
+    if(!sku)products.push(p)
+    Object.assign(p,v,{photo:image||p.photo})
+   }else await api('admin/product',{...v,revision:p.revision||0,previousStock:p.stock,image})
+   dialog.close();query='';filter='';view='Products';await refresh()
+  }catch(err){warn(err)}finally{save.disabled=false}
+ }
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button')
+ if(!b||locked)return
+ if(b.dataset.view)navigate(b.dataset.view)
+ if(b.dataset.order)orderDetails(b.dataset.order)
+ if(b.hasAttribute('data-edit'))editor(b.dataset.edit)
+})
+$('close').onclick=()=>dialog.close()
+$('exit').onclick=async()=>{
+ if(demo){location.reload();return}
+ try{await api('logout',{});location.replace('/')}catch(e){warn(e)}
+}
+if(demo)sample()
+refresh().catch(warn)
+window.addEventListener('pageshow',e=>{if(e.persisted&&!demo)location.reload()})
+

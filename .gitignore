@@ -1,0 +1,4 @@
+*.sqlite*
+.env
+Admin-setup.html
+
