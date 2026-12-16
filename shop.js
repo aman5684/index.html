@@ -129,6 +129,11 @@ function detail(p){
  drawer(p.name,'<img src="'+esc(p.photo)+'" alt="'+esc(p.name)+'">'+(photos.length>1?'<button class="under" id="angle">Next photo · 1 / '+photos.length+'</button>':'')+choices+'<div class="row"><b>'+esc(p.size)+' · '+(p.price?money(p.price):'Ask for price')+'</b>'+saveButton(p)+'</div><p>'+esc([p.dimensions,p.cotton,p.sku].filter(Boolean).join(' · '))+'</p>'+(p.pending?'<p>Contact us to confirm availability.</p><div class="buy"><button data-inquire="'+esc(p.id)+'">Add to enquiry</button><a href="'+wa('please confirm price and availability for '+p.name+' '+p.sku)+'">WhatsApp ↗</a></div>':p.stock?'<button class="btn" data-add="'+esc(p.id)+'">Add to bag</button>':actions(p))+'<button class="under" id="guideLink">Size guide</button>')
  let index=0
  if(photos.length>1)el('angle').onclick=()=>{index=(index+1)%photos.length;inside.querySelector('img').src=photos[index];el('angle').textContent='Next photo · '+(index+1)+' / '+photos.length}
+ if(catalogOnly&&p.page){
+  const link=document.createElement('a')
+  link.href=p.page;link.className='under';link.textContent='Open product page ↗'
+  el('guideLink').before(link,document.createTextNode(' · '))
+ }
  el('guideLink').onclick=()=>{panel.close();location.hash='guide'}
 }
 function update(){
