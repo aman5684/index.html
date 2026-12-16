@@ -9,31 +9,7 @@ const write=(k,d)=>{try{localStorage.setItem('cotton-'+k,JSON.stringify(d))}catc
 let slide=0,items=[],enabled=false,active='',key,busy=false
 const bag=new Map(),saved=new Set(read('saved',[])),requests=new Map(read('requests',[]))
 const all=()=>items,get=id=>all().find(p=>p.id===id)
-const banners=[
- {name:'Velvet Sets',photo:'velvet-9.jpg',caption:'Queen NPR 2,000 · King NPR 2,300',wash:'#e4edf4',ink:'#203c5d',category:'velvet'},
- {name:'Anokhi',photo:'A03.jpg',caption:'Queen & King · From NPR 2,500',wash:'#e4edf4',ink:'#203c5d',category:'anokhi'},
- {name:'Double Bed',photo:'D05.jpg',caption:'90 × 100 inches · NPR 1,500',wash:'#f7e5ee',ink:'#84264c',category:'double'},
- {name:'Kids Print',photo:'K05.jpg',caption:'60 × 90 inches · NPR 1,800',wash:'#f7eedf',ink:'#78401a',category:'kids'}
-]
 let limit=12
-const hero=document.querySelector('.hero')
-function show(i){
- slide=(i+banners.length)%banners.length
- const p=banners[slide]
- hero.style.setProperty('--wash',p.wash);hero.style.setProperty('--tint',p.ink)
- el('feature').src=p.photo;el('feature').alt=p.name+' bedding'
- el('headline').textContent=p.name;el('caption').textContent=p.caption
- el('dots').innerHTML=banners.map((s,n)=>'<button aria-label="'+s.name+'" data-slide="'+n+'" aria-pressed="'+(slide===n)+'"></button>').join('')
-}
-show(0)
-document.querySelector('.prev').onclick=()=>show(slide-1)
-document.querySelector('.next').onclick=()=>show(slide+1)
-let start
-hero.ontouchstart=e=>start=e.touches[0].clientX
-hero.ontouchend=e=>{const dx=e.changedTouches[0].clientX-start;if(Math.abs(dx)>55)show(slide-Math.sign(dx))}
-el('explore').onclick=()=>{location.hash=banners[slide].category;route()}
-el('menu').onclick=()=>el('menu').setAttribute('aria-expanded',el('nav').classList.toggle('open'))
-el('nav').onclick=()=>{el('nav').classList.remove('open');el('menu').setAttribute('aria-expanded','false')}
 const catalogOnly=document.currentScript.hasAttribute('data-catalog-only')
 if(!catalogOnly)el('orders').onclick=()=>window.openAccount()
 const heart=el('saved').querySelector('svg').outerHTML
@@ -49,9 +25,9 @@ function tiles(){
  const q=el('keyword').value,f=el('fabric').value,s=el('sorting').value
  const available=items.filter(p=>active==='Velvet'?p.cotton==='Velvet':active==='Anokhi'?p.name.startsWith('Anokhi '):p.size===active)
  const enquiry=active&&!available.length&&['Single','Super King'].includes(active)
- let list=(active?available:all()).filter(p=>matches(p,q)&&(!f||p.cotton===f))
+ let list=(active?available:all()).filter(p=>window.matchesFacets(p)&&matches(p,q)&&(!f||p.cotton===f))
  el('sorting').hidden=!list.some(p=>p.price)
- el('fabric').hidden=!f&&new Set(list.map(p=>p.cotton).filter(Boolean)).size<2
+ el('fabric').hidden=true
  if(!s&&!active&&!q&&!f){
  const top=['V01-QUEEN','A03-QUEEN','D05-DOUBLE','K05-KIDS','A06-KING','D06-DOUBLE','K14-KIDS']
  list.sort((a,b)=>(top.includes(a.sku)?top.indexOf(a.sku):100)-(top.includes(b.sku)?top.indexOf(b.sku):100))
@@ -80,9 +56,12 @@ if(s)list.sort((a,b)=>!a.price?Number(!!b.price):!b.price?-1:(a.price-b.price)*(
  el('likes').textContent=all().filter(p=>saved.has(p.id)).length||''
 }
 el('more').onclick=()=>{limit+=12;tiles()}
+el('facets').onchange=()=>{limit=12;tiles();const n=el('facets').querySelectorAll(':checked').length;el('facetToggle').textContent=n?'Filters ('+n+')':'Filters'}
 function filter(size=''){
+ el('facets').querySelectorAll('input').forEach(c=>c.checked=false)
+ el('facetToggle').textContent='Filters'
  limit=12
- document.querySelectorAll('.tabs a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+(size||'products').toLowerCase()))
+ document.querySelectorAll('#products .tabs a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+(size||'products').toLowerCase()))
  active=size
  sizes.forEach(s=>s.hidden=s.dataset.size!==size)
  document.querySelectorAll('.beds a').forEach(a=>a.toggleAttribute('aria-current',a.textContent===size))
@@ -98,7 +77,7 @@ function route(){
 }
 window.addEventListener('hashchange',route)
 document.querySelectorAll('.beds a').forEach(a=>a.onclick=e=>{e.preventDefault();history.pushState(null,'',a.hash);route()})
-document.querySelectorAll('.tabs a,nav a[href="#products"],nav a[href="#velvet"],nav a[href="#kids"],nav a[href="#anokhi"]').forEach(a=>a.onclick=e=>{e.preventDefault();history.pushState(null,'',a.hash);route();el('products').scrollIntoView()})
+document.querySelectorAll('#explore[href^="#"],.rackHead a,#products .tabs a,nav a[href="#products"],nav a[href="#velvet"],nav a[href="#kids"],nav a[href="#anokhi"]').forEach(a=>a.onclick=e=>{if(a.hostname!==location.hostname||!a.hash)return;e.preventDefault();history.pushState(null,'',a.hash);route();el('products').scrollIntoView()})
 el('reset').onclick=()=>{history.replaceState(null,'','#products');filter()}
 el('keyword').oninput=tiles
 el('fabric').onchange=el('sorting').onchange=tiles
@@ -163,7 +142,7 @@ el('basket').onclick=openBag
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return
  const d=b.dataset
- if(d.slide)show(+d.slide)
+
  if(d.inquire)collect(get(d.inquire))
  if(d.detail)detail(get(d.detail))
  if(d.save){saved.has(d.save)?saved.delete(d.save):saved.add(d.save);write('saved',[...saved]);b.setAttribute('aria-pressed',saved.has(d.save));tiles()}
@@ -183,7 +162,10 @@ async function load(){
  for(const [key,v] of requests)if(v.id.startsWith('print:')){requests.delete(key);if(['Queen','King'].includes(v.size)){const id='sku:V0'+(Number(v.id.slice(6))+1)+'-'+v.size.toUpperCase();requests.set(id,{id,size:v.size})}}
  tiles();update()
 }
-route();load()
+route();load().then(()=>{
+ const shortcut={'#search':'find','#wishlist':'saved','#bag':'basket'}[location.hash]
+ if(shortcut){history.replaceState(null,'',location.pathname);el(shortcut).click()}
+})
 function change(p,d){
  if(busy)return
  const q=(bag.get(p.sku)?.qty||0)+d

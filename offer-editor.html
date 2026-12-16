@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Offer editor | Cotton Bazar Nepal</title>
+<link rel="stylesheet" href="boutique.css"><style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#143633;font-size:16px}main{max-width:940px;margin:4vh auto;padding:0 5%}section{padding:22px;background:white;margin:18px 0;border:1px solid #cededb}h1,h2{font-weight:500;margin:8px 0}label{display:block;margin:14px 0}input,select,textarea,button,.btn{font:inherit;padding:10px 14px;border:1px solid #bed2cf;background:white;color:inherit}input,select,textarea{display:block;margin-top:6px;width:100%}button,.btn{cursor:pointer;display:inline-block;margin:4px 3px 4px 0;text-decoration:none}a{color:#126a60}button.primary,.btn{background:#0a6e64;color:white}button:disabled{opacity:.5}p{line-height:1.55}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}#preview{width:100%;max-height:190px;object-fit:contain;background:#f3f6f5}#status{font-weight:600}textarea{font-size:13px}small{color:#43605e}@media(max-width:580px){.row{display:block}}</style></head>
+<body><main><a href="/">← Cotton Bazar Nepal</a><h1>Featured offers</h1><p>Prepare a banner here. Your draft stays in this tab until you publish it through GitHub. Only someone with repository access can update the live store.</p>
+<section><h2>1. Choose a banner</h2><select id="which" aria-label="Banner"></select><button id="add">Add banner</button><button id="up">Move earlier</button><button id="down">Move later</button><button id="remove">Remove from draft</button></section>
+<section><h2>2. Edit the details</h2>
+<form id="editor"><img id="preview" alt="Offer photo preview" hidden>
+<label>Product<select id="sku"><option value="">Custom set · WhatsApp enquiry</option></select></label>
+<label>Banner title<input required maxlength="42" id="title"></label>
+<label>Short description<input id="note" maxlength="110" placeholder="Leave blank to use the product size"></label>
+<label>Photo filename<input id="photo" pattern="[a-zA-Z0-9_. ]+" placeholder="Leave blank for the product photo"></label>
+<small>Use a photo already uploaded to the repository. Custom sets need a description and a photo filename.</small>
+<div class="row"><label>Offer price in NPR<input id="offer" type="number" min="1" max="10000000" placeholder="Optional"></label><label>Last day in Nepal<input type="date" id="until"></label></div>
+<label>Banner colour<select id="tone"><option>rose</option><option>blue</option><option>mint</option><option>sand</option><option>plum</option></select></label>
+<p>Offer prices apply to WhatsApp enquiries only. Regular product prices stay unchanged. An expired banner disappears from the store.</p>
+<button type="submit" class="primary">Save to draft</button><span role="status" id="status"></span></form></section>
+<section><h2>3. Publish your draft</h2><p>Copy the saved draft below. Open GitHub, replace the contents of <b>offers.js</b> with the copied text, then choose <b>Commit changes</b> on master. Refresh the store after deployment.</p>
+<textarea rows="4" readonly id="out" aria-label="Saved draft for GitHub"></textarea><button id="copy" class="primary">Copy saved draft</button><a class="btn" target="_blank" rel="noopener" href="https://github.com/aman5684/index.html/edit/master/offers.js">Edit offers.js on GitHub ↗</a><p role="status" id="result"></p></section></main>
+<script src="catalog.js"></script><script src="offers.js"></script><script>
+const $=id=>document.getElementById(id),draft=window.storeOffers.slice(),fields=['title','sku','note','photo','offer','until','tone']
+let i=0,dirty=false
+for(const p of window.cottonCatalogue)$('sku').add(new Option(p.name+' · '+p.size+' · '+p.sku,p.sku))
+function preview(){
+ const item=window.cottonCatalogue.find(p=>p.sku===$('sku').value)
+ const image=$('photo').value.trim()||item?.photo
+ $('photo').required=$('note').required=!item
+ $('preview').hidden=!image
+ if(image&&/^[a-zA-Z0-9_. ]+\.(jpg|jpeg|png|webp|svg)$/i.test(image))$('preview').src=image
+ else $('preview').removeAttribute('src')
+}
+function draw(){
+ dirty=false
+ $('which').replaceChildren(...draft.map((p,n)=>new Option((n+1)+' · '+p.title,n)))
+ if(i===draft.length)$('which').add(new Option('New banner',i))
+ $('which').value=i
+ for(const id of fields)$(id).value=draft[i]?.[id]??(id==='tone'?'rose':'')
+ $('up').disabled=i===0||!draft[i];$('down').disabled=i>=draft.length-1
+ $('remove').disabled=!draft[i]
+ $('out').value='// Edit with /offer-editor.html and publish through GitHub.\nwindow.storeOffers = '+JSON.stringify(draft,null,2)+';\n'
+ $('status').textContent=$('result').textContent=''
+ preview()
+}
+$('editor').oninput=()=>{dirty=true;$('status').textContent='Unsaved changes';$('result').textContent='';preview()}
+$('sku').onchange=()=>{$('photo').value='';preview()}
+$('which').onchange=()=>{i=Number($('which').value);draw()}
+$('add').onclick=()=>{i=draft.length;draw();$('title').focus()}
+$('remove').onclick=()=>{draft.splice(i,1);i=Math.max(0,i-1);draw()}
+for(const [k,d] of [['up',-1],['down',1]])$(k).onclick=()=>{const p=draft.splice(i,1)[0];i+=d;draft.splice(i,0,p);draw()}
+$('editor').onsubmit=e=>{
+ e.preventDefault()
+ if(!$('title').value.trim()||!$('preview').naturalWidth||!$('preview').getAttribute('src')){$('status').textContent='Check the title and photo.';return}
+ const p={}
+ for(const id of fields)if($(id).value.trim())p[id]=id==='offer'?Number($(id).value):$(id).value.trim()
+ if(draft[i]?.sku===p.sku&&draft[i]?.category)p.category=draft[i].category
+ draft[i]=p;draw();$('status').textContent='Saved to this draft.'
+}
+$('copy').onclick=async()=>{
+ if(dirty){$('result').textContent='Save your changes to the draft first.';return}
+ try{await navigator.clipboard.writeText($('out').value);$('result').textContent='Copied. Paste into offers.js on GitHub.'}catch{$('out').select();$('result').textContent='Copy the selected text manually.'}
+}
+draw()
+</script></body></html>

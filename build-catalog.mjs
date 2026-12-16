@@ -41,18 +41,22 @@ const home=read('index.html').replace(/<title>[\s\S]*?(?=<meta name="theme-color
 .replace(/<!-- collection links -->[\s\S]*?<!-- end links -->/,'')
 .replace('<section id="guide">',`<!-- collection links --><section class="cb-guide" style="background:#f6f4ed;text-align:center"><h2 class="sectionTitle">Cotton bedsheets in Nepal</h2><p style="max-width:670px;margin:0 auto 22px">Double cotton bedsheets start at NPR 1,500. Anokhi Queen and King sheets are 108 inches long. Compare prints and prices below or visit our stores in Kathmandu and Lalitpur.</p><div class="tabs">${links}</div><p lang="ne">काठमाडौं र ललितपुरमा सुती तन्ना किन्न हाम्रो पसलमा आउनुहोस्।</p></section><!-- end links --><section id="guide">`)
 const pages=Object.fromEntries([...groups.values()].map(g=>[g.id,g.file]))
-write('index.html',home.replace(/<script id="product-pages">.*?<\/script>/,'').replace('<script src="shop.js"',`<script id="product-pages">const productPages=${JSON.stringify(pages)};for(const p of window.cottonCatalogue)p.page=productPages[p.sku.split('-')[0]]</script><script src="shop.js"`))
+write('index.html',home.replace(/<script id="product-pages">.*?<\/script>/,'').replace('<script src="offers.js"',`<script id="product-pages">const productPages=${JSON.stringify(pages)};for(const p of window.cottonCatalogue)p.page=productPages[p.sku.split('-')[0]]</script><script src="offers.js"`))
 for(const f of ['admin.html','preview.html','storefront.html'])if(!read(f).includes('noindex'))write(f,read(f).replace('<head>','<head><meta name="robots" content="noindex">'))
+const header=read('index.html').match(/<div class="mast">[\s\S]*?<\/nav><\/div>/)[0]
+ .replaceAll('href="#','href="/#').replace('<use href="/#pin"/>','<path d="M12 22Q4 14 4 9a8 8 0 1 1 16 0q0 5-8 13Z"/><circle cx="12" cy="9" r="3"/>')
+ .replace(/<button id="(find|saved|basket)"(.*?)<\/button>/g,(_,id,content)=>'<a href="/#'+({find:'search',saved:'wishlist',basket:'bag'})[id]+'"'+content.replace(/<small.*?<\/small>/,'')+'</a>')
+const footer=read('index.html').match(/<footer id="contact">[\s\S]*?<\/footer>/)[0]
 function page(file,title,desc,img,schema,body){
  write(file,`<!doctype html><html lang="en-NP"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${meta(title,desc,file,img)}
-<link rel="icon" href="cotton-icon.svg"><link rel="stylesheet" href="collections.css">${json(schema)}</head>
-<body><header><a href="/"><img width="110" height="78" src="Cotton%20bazar%20logo%20copy.png" alt="Cotton Bazar Nepal"></a><nav>${links}</nav><a href="/#locations">Our stores ↗</a></header>
-<main>${body}</main><footer><strong>${brand}</strong><p>Maharajgunj · Kumaripati · New Baneshwor</p><a href="/#locations">Find a store</a> &nbsp; <a href="tel:${tel}">+977 980-1148204</a></footer></body></html>`)
+<link rel="icon" href="cotton-icon.svg"><link rel="stylesheet" href="collections.css"><link rel="stylesheet" href="boutique.css">${json(schema)}</head>
+<body class="subpage">${header}
+<main>${body}</main>${footer}<script src="boutique.js"></script></body></html>`)
 }
-const cards=prints=>'<div class="cards">'+prints.map(g=>`<a href="${g.file}"><img loading="lazy" src="${g.photos[0]}" alt="${esc(g.title)}"><strong>${esc(g.name)}</strong><span>${priceText(g)}</span></a>`).join('')+'</div>'
+const cards=prints=>'<div class="cards">'+prints.map(g=>`<a href="${g.file}" data-print="${g.id}"><img loading="lazy" src="${g.photos[0]}" alt="${esc(g.title)}"><strong>${esc(g.name)}</strong><span>${priceText(g)}</span></a>`).join('')+'</div>'
 for(const c of cats){
- page(c.file,c.title,c.intro,c.prints[0].photos[0],{'@type':'CollectionPage',name:c.title,url:root+c.file,mainEntity:{'@type':'ItemList',itemListElement:c.prints.map((g,i)=>({'@type':'ListItem',position:i+1,url:root+g.file,name:g.title}))}},`<a href="/">← All bedsheets</a><div class="intro"><small>${c.prints.length} designs</small><h1>${c.title}</h1><p>${c.intro}</p></div>${cards(c.prints)}`)
+ page(c.file,c.title,c.intro,c.prints[0].photos[0],{'@type':'CollectionPage',name:c.title,url:root+c.file,mainEntity:{'@type':'ItemList',itemListElement:c.prints.map((g,i)=>({'@type':'ListItem',position:i+1,url:root+g.file,name:g.title}))}},`<a href="/">← All bedsheets</a><div class="intro"><small>${c.prints.length} designs</small><h1>${c.title}</h1><p>${c.intro}</p></div><button id="facetToggle" aria-controls="facets" aria-expanded="false">Filters &amp; collections</button><div class="listing"><aside id="facets" aria-label="Filter collection"></aside><div><p hidden id="noPrints">No matching prints. Clear the filters to see all designs.</p>${cards(c.prints)}</div></div><script src="catalog.js"></script>`)
  for(const [i,g] of c.prints.entries()){
  const photos=g.photos.map(f=>root+f)
  const detail=g.variants.map(p=>[p.size,p.dimensions,money(p)].filter(Boolean).join(' · ')).join(' / ')
