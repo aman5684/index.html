@@ -9,6 +9,7 @@ const names={pending:'Pending',complete:'Completed',cancel:'Cancelled'}
 const day=86400000,offset=20700000
 const dateOf=o=>Date.parse(o.created.replace(' ','T')+'Z')
 const displayDate=o=>new Date(dateOf(o)).toLocaleDateString('en-GB',{timeZone:'Asia/Kathmandu',day:'numeric',month:'short',year:'numeric'})
+let cloud=false
 let products=[],orders=[],view='Overview',period=7,query='',filter='',selected,locked=false
 const badge=s=>'<span class="badge '+esc(s)+'">'+esc(names[s])+'</span>'
 function sample(){
@@ -28,9 +29,10 @@ function sample(){
 }
 async function api(path,payload){
  const res=await fetch('/api/'+path,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{})
+ if(!res.headers.get('content-type')?.includes('application/json'))throw Error('The private order service is unavailable. Please try again later.')
  const result=await res.json()
  if(!res.ok){
-  if([401,403].includes(res.status)){orders=[];products=[];dialog.close();$('page').replaceChildren();$('body').replaceChildren();locked=true}
+  if(path!=='login'&&[401,403].includes(res.status)){orders=[];products=[];dialog.close();$('page').replaceChildren();$('body').replaceChildren();locked=true}
   throw Error(result.error||'Request failed')
  }
  return result
@@ -38,16 +40,32 @@ async function api(path,payload){
 async function refresh(){
  if(!demo){
   const data=await api('admin/orders')
-  orders=data.orders
-  products=(await api('products')).items
+  const list=[...data.orders]
+  let next=data.next
+  while(next){const page=await api('admin/orders?before='+next);list.push(...page.orders);next=page.next}
+  orders=list
+  if(data.delivery){
+   cloud=true
+   views.splice(2)
+   $('mode').textContent='Cotton Bazar Nepal · Delivery orders'
+   products=[]
+  }else products=(await api('products')).items
  }
  render()
 }
 function warn(e){
  if(locked){
   $('heading').textContent='Admin sign-in required'
-  $('tools').innerHTML='<a class="primary link" href="/">Go to store login →</a>'
-  $('note').textContent='Choose Log in on the storefront and sign in with the admin account.'
+  $('tools').replaceChildren()
+  document.querySelector('nav').replaceChildren()
+  $('page').innerHTML='<form id="adminLogin" method="post"><h2>Store admin</h2><label>Username<input name="username" value="admin" autocomplete="username" readonly></label><label>Private admin key<input type="password" autocomplete="current-password" name="password" required></label><button class="primary">Sign in</button></form>'
+  $('note').textContent='Sign in to view private orders.'
+  $('adminLogin').onsubmit=async ev=>{
+   ev.preventDefault()
+   const login=ev.currentTarget
+   try{await api('login',Object.fromEntries(new FormData(login)));location.reload()}
+   catch(err){login.reset();$('note').textContent=err.message}
+  }
  }else $(dialog.open?'error':'note').textContent=e.message
 }
 function navigate(name,f=''){
@@ -76,7 +94,7 @@ function overview(){
  segments.push(color+' '+pos+'% '+end+'%');pos=end
  return '<div class="key"><i style="background:'+color+'"></i>'+names[s]+'<b>'+n+'</b></div>'
  }).join('')
- return '<div class="stats">'+[['Sales',money(totals.reduce((a,b)=>a+b,0)),'Completed orders'],['Orders',data.length,'Last '+period+' days'],['Pending pickup',orders.filter(o=>o.status==='pending').length,'All open orders'],['Low stock',products.filter(p=>!p.pending&&p.stock<=3).length,'3 units or fewer']].map(([n,v,h])=>'<div class="panel">'+n+'<strong>'+v+'</strong><small>'+h+'</small></div>').join('')+'</div>'+
+ return '<div class="stats">'+[['Sales',money(totals.reduce((a,b)=>a+b,0)),'Completed orders'],['Orders',data.length,'Last '+period+' days'],['Pending orders',orders.filter(o=>o.status==='pending').length,'All open orders'],cloud?['Delivery orders',orders.length,'All dates']:['Low stock',products.filter(p=>!p.pending&&p.stock<=3).length,'3 units or fewer']].map(([n,v,h])=>'<div class="panel">'+n+'<strong>'+v+'</strong><small>'+h+'</small></div>').join('')+'</div>'+
  '<div class="charts"><div class="panel"><h2>Sales trend</h2><small>Completed sales by order date · NPR</small>'+chart+'</div><div class="panel"><h2>Order status</h2><div class="donut" style="background:'+(data.length?'conic-gradient('+segments.join(',')+')':'#edf1f0')+'"><b>'+data.length+'<small>Orders</small></b></div>'+keys+'</div></div>'+
  '<div class="panel"><div class="row"><h2>Recent orders</h2><button class="link" data-view="Orders">View all →</button></div>'+orderTable(orders.slice(0,5))+'</div>'
 }
@@ -85,7 +103,7 @@ function table(labels,rows){
 }
 function orderTable(list){
  if(!list.length)return '<p class="muted">No orders to show.</p>'
- return table(['Order','Customer','Pickup','Date','Status','Total',''],list.map(o=>'<tr><td><button data-order="'+esc(o.id)+'">#'+esc(o.id.slice(0,9))+'</button></td><td>'+esc(o.customer)+'</td><td>'+esc(o.store)+'</td><td>'+displayDate(o)+'</td><td>'+badge(o.status)+'</td><td>'+money(o.total)+'</td><td><button data-order="'+esc(o.id)+'">View →</button></td></tr>'))
+ return table(['Order','Customer','Address or store','Date','Status','Total',''],list.map(o=>'<tr><td><button data-order="'+esc(o.id)+'">#'+esc(o.id.slice(0,9))+'</button></td><td>'+esc(o.customer)+'<br>'+esc(o.phone)+'</td><td>'+esc(o.store)+'</td><td>'+displayDate(o)+'</td><td>'+badge(o.status)+'</td><td>'+money(o.total)+'</td><td><button data-order="'+esc(o.id)+'">View →</button></td></tr>'))
 }
 function matches(o){return Object.values(o).filter(v=>typeof v==='string'&&!v.startsWith('data:')).join(' ').toLowerCase().includes(query.toLowerCase())}
 function stock(p){if(p.pending)return '<span class="badge pending">Check stock</span>';return '<span class="badge '+(p.stock===0?'cancel':p.stock<=3?'pending':'')+'">'+p.stock+' in stock</span>'}
@@ -100,7 +118,7 @@ function results(){
 function render(){
  $('heading').textContent=view
  document.querySelector('nav').innerHTML=views.map((v,i)=>'<button data-view="'+v+'" class="'+(view===v?'active':'')+'"><svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+v+'</button>').join('')
- $('tools').innerHTML=(view==='Overview'?'<select id="period" aria-label="Report period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>':'')+'<button id="refresh">Refresh</button>'+(view==='Orders'?'':'<button class="primary" data-edit="">+ Add product</button>')
+ $('tools').innerHTML=(view==='Overview'?'<select id="period" aria-label="Report period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>':'')+'<button id="refresh">Refresh</button>'+(view==='Orders'||cloud?'':'<button class="primary" data-edit="">+ Add product</button>')
  $('refresh').onclick=()=>refresh().catch(warn)
  if(view==='Overview'){
  $('period').value=period;$('period').onchange=e=>{period=Number(e.target.value);render()}
@@ -118,10 +136,10 @@ function modal(title,body){
 }
 function orderDetails(id){
  const o=orders.find(v=>v.id===id)
- modal('Order #'+id.slice(0,9),'<p>'+badge(o.status)+' · '+displayDate(o)+'</p><p>'+esc(o.id)+'</p><p><b>'+esc(o.customer)+'</b> · '+esc(o.phone)+'</p><p>Pickup at '+esc(o.store)+'</p><hr>'+o.lines.map(l=>'<p>'+l.qty+' × '+esc(l.name)+' · '+esc(l.size)+' · '+esc(l.cotton)+' · '+money(l.price*l.qty)+'</p>').join('')+'<p><b>Total '+money(o.total)+'</b></p>'+(o.status==='pending'?'<div class="row"><button data-status="cancel">Cancel order</button><button class="primary" data-status="complete">Mark completed</button></div>':''))
+ modal('Order #'+id.slice(0,9),'<p>'+badge(o.status)+' · '+displayDate(o)+'</p><p>'+esc(o.id)+'</p><p><b>'+esc(o.customer)+'</b> · '+esc(o.phone)+'</p><p>'+(o.address?'Delivery address · ':'Pickup at ')+esc(o.store)+'</p><hr>'+o.lines.map(l=>'<p>'+l.qty+' × '+esc(l.name)+' · '+esc(l.size)+' · '+esc(l.sku)+' · '+money(l.price*l.qty)+'</p>').join('')+(o.savings?'<p>Double Bed discount − '+money(o.savings)+'</p>':'')+'<p><b>Items total '+money(o.total)+'</b></p>'+(o.status==='pending'?'<div class="row"><button data-status="cancel">Cancel order</button><button class="primary" data-status="complete">Mark completed</button></div>':''))
  for(const b of dialog.querySelectorAll('[data-status]'))b.onclick=()=>{
   const status=b.dataset.status
-  $('body').innerHTML='<p>'+(status==='cancel'?'Cancel this order and return its items to stock?':'Confirm payment and pickup for '+money(o.total)+'?')+'</p><div class="row"><button id="back">Back</button><button id="confirm" class="primary">Confirm</button></div>'
+  $('body').innerHTML='<p>'+(status==='cancel'?(o.address?'Cancel this delivery order?':'Cancel this order and return its items to stock?'):(o.address?'Mark this delivery complete?':'Confirm payment and pickup for '+money(o.total)+'?'))+'</p><div class="row"><button id="back">Back</button><button id="confirm" class="primary">Confirm</button></div>'
   $('back').onclick=()=>{dialog.close();orderDetails(id)}
   $('confirm').onclick=async()=>{
    $('confirm').disabled=true

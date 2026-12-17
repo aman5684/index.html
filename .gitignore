@@ -2,3 +2,10 @@
 .env
 Admin-setup.html
 
+
+.wrangler/
+.dev.vars*
+.env*
+node_modules/
+*secret*.json
+*private*.txt

@@ -2,6 +2,11 @@
 const products=new Map(window.cottonCatalogue.map(p=>[p.sku,p]))
 const key='cotton-cart-v2',money=n=>'NPR '+n.toLocaleString('en-IN')
 const escape=t=>String(t).replace(/[<>&"']/g,c=>'&#'+c.charCodeAt(0)+';')
+let enabled=false
+fetch('/api/delivery',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
+ enabled=d?.delivery===true
+ if(enabled&&modal.open)render()
+}).catch(()=>{})
 const modal=document.createElement('dialog')
 modal.id='slideCart'
 modal.setAttribute('aria-labelledby','cartHeading')
@@ -53,7 +58,7 @@ function render(){
  ${qty?`<div class="reward"><b>Double Bed offer</b><div class="meter">${[1,2,3].map(v=>'<i class="'+(v<=qty?'lit':'')+'"></i>').join('')}</div>${hint}
  ${qty<3?'<button data-browse>Choose another print →</button>':''}</div>`:''}
  ${list||'<div class="empty"><h3>Your cart is empty</h3><p>Mix any Double Bed prints for the bundle price.</p><button data-browse>Browse Double Bed →</button></div>'}</div>
- <div class="cartFoot">${n?`<div aria-live="polite">${summary}</div><a class="sendOrder" target="_blank" rel="noopener" href="https://wa.me/9779801148204?text=${encodeURIComponent(message.join('\n'))}">${quote?'Request a quote':'Confirm availability'} on WhatsApp ↗</a>`:''}
+ <div class="cartFoot">${n?`<div aria-live="polite">${summary}</div>${enabled&&!quote?'<a class="sendOrder" href="/checkout.html">Checkout · Delivery →</a>':''}<a class="sendOrder" target="_blank" rel="noopener" href="https://wa.me/9779801148204?text=${encodeURIComponent(message.join('\n'))}">${quote?'Request a quote':'Confirm availability'} on WhatsApp ↗</a>`:''}
  <button data-close>Continue shopping</button></div>`
  modal.querySelector('.cartScroll').scrollTop=pos
 }
