@@ -32,9 +32,31 @@ function brand(a){
 }
 document.querySelectorAll('a').forEach(brand)
 new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n.nodeType===1){if(n.matches('a'))brand(n);n.querySelectorAll('a').forEach(brand)}}).observe(document.body,{childList:true,subtree:true})
+let pressed
+function release(){pressed?.classList.remove('touching');pressed=null}
+document.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='mouse')return
+ release();pressed=e.target.closest('button,a')
+ pressed?.classList.add('touching')
+},{passive:true})
+document.addEventListener('pointerup',()=>{const old=pressed;setTimeout(()=>{if(pressed===old)release()},180)},{passive:true})
+document.addEventListener('pointercancel',release,{passive:true})
 if(!$('facets'))return
 const filters=$('facets'),toggle=$('facetToggle')
-toggle.onclick=()=>toggle.setAttribute('aria-expanded',filters.classList.toggle('expanded'))
+const panel=document.createElement('dialog'),place=document.createComment('Filter position')
+filters.before(place)
+panel.id='mobileFacets'
+panel.setAttribute('aria-label','Filter products')
+panel.innerHTML='<div class="cartTop"><h2>Filters</h2><button aria-label="Close filters">×</button></div><button id="filterDone">Show results</button>'
+document.body.append(panel)
+toggle.onclick=()=>{
+ $('filterDone').before(filters)
+ toggle.setAttribute('aria-expanded','true')
+ panel.showModal()
+}
+panel.onclick=e=>{if(e.target.closest('button')?.parentNode===panel.querySelector('.cartTop')||e.target===$('filterDone')||e.target===panel&&e.clientX>panel.getBoundingClientRect().right)panel.close()}
+panel.onclose=()=>{place.after(filters);toggle.setAttribute('aria-expanded','false')}
+matchMedia('(min-width:901px)').addEventListener('change',e=>{if(e.matches&&panel.open)panel.close()})
 const fields={Size:['Double','Queen','King','Kids'],Price:['Under NPR 2,000','NPR 2,000 – 2,499','NPR 2,500 and above'],Category:['Double Bed','Anokhi','Velvet','Kids Print'],Fabric:['Cotton','Velvet']}
 const group=document.querySelectorAll(".listing .cards a[data-print]")
 const collection=group.length?window.cottonCatalogue.filter(p=>p.sku.startsWith(group[0].dataset.print[0])):null

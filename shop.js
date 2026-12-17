@@ -16,7 +16,7 @@ const heart=el('saved').querySelector('svg').outerHTML
 function saveButton(p){return '<button class="save" aria-label="Save '+esc(p.name)+'" aria-pressed="'+saved.has(p.id)+'" data-save="'+esc(p.id)+'">'+heart+'</button>'}
 function info(p){return [p.size,p.cotton,p.dimensions,p.price?money(p.price):'Ask for price',p.pending?'':p.stock===0?'Sold out':''].filter(Boolean).map(esc).join(' · ')}
 function actions(p){
- if(p.pending)return '<div class="buy"><button data-detail="'+esc(p.id)+'">Quick view</button><button data-inquire="'+esc(p.id)+'">Add to enquiry</button></div>'
+ if(p.pending)return '<div class="buy"><button data-detail="'+esc(p.id)+'">Quick view</button><button data-inquire="'+esc(p.id)+'">' + (catalogOnly?'Add to cart':'Add to enquiry') + '</button></div>'
  if(p.stock===0)return '<a class="under" href="'+wa('when will '+p.name+' '+p.size+' be available?')+'">Ask about restocking ↗</a>'
  return '<div class="buy"><button data-detail="'+esc(p.id)+'">Quick view</button><button data-add="'+esc(p.id)+'">Add to bag</button></div>'
 }
@@ -50,19 +50,38 @@ if(s)list.sort((a,b)=>!a.price?Number(!!b.price):!b.price?-1:(a.price-b.price)*(
   const controls=choices?'<div class="buy">'+pair.map(v=>'<button data-detail="'+esc(v.id)+'">'+esc(v.size)+'</button>').join('')+'</div>':actions(p)
   return '<article class="tile"><button class="photo" data-detail="'+esc(p.id)+'"><img loading="lazy" src="'+esc(p.photo)+'" alt="'+esc(p.name)+'"><span>View details</span></button>'+saveButton(p)+'<h3>'+esc(p.name)+'</h3><p>'+description+'</p>'+controls+'</article>'
  }
+ const isDouble=active==='Double'||!!el('facets').querySelector('input:is([name="Size"],[name="Category"])[value="0"]:checked')
+ el('doublePromo').hidden=!isDouble
+ if(isDouble)el('resultsTitle').textContent='Double Bed · '+list.length+' prints'
+ if(isDouble)limit=Math.max(limit,list.length)
  el('more').hidden=list.length<=limit
  el('more').textContent='Show more · '+Math.min(limit,list.length)+' of '+list.length
  el('tiles').innerHTML=enquiry?'<p style="grid-column:1/-1;text-align:center"><a class="under" href="'+wa('please send the available '+active+' designs and prices.')+'">Ask about '+active+' designs on WhatsApp ↗</a></p>':list.slice(0,limit).map(card).join('')||'<p style="grid-column:1/-1;text-align:center">No matches. Try another print or clear the filters.</p>'
  el('likes').textContent=all().filter(p=>saved.has(p.id)).length||''
 }
 el('more').onclick=()=>{limit+=12;tiles()}
-el('facets').onchange=()=>{limit=12;tiles();const n=el('facets').querySelectorAll(':checked').length;el('facetToggle').textContent=n?'Filters ('+n+')':'Filters'}
+el('facets').onchange=e=>{
+ const c=e.target
+ if(c.checked&&['Size','Category'].includes(c.name)){
+  const name=c.name,value=c.value
+  history.replaceState(null,'','#products')
+  filter()
+  c.checked=true
+  if(value==='0'){
+   history.replaceState(null,'','#double')
+   document.querySelectorAll('#products .tabs a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#double'))
+  }
+ }else if(!c.checked&&['Size','Category'].includes(c.name)&&location.hash==='#double'){
+  history.replaceState(null,'','#products');filter()
+ }
+ limit=12;tiles();const n=el('facets').querySelectorAll(':checked').length;el('facetToggle').textContent=n?'Filters ('+n+')':'Filters'}
 function filter(size=''){
  el('facets').querySelectorAll('input').forEach(c=>c.checked=false)
  el('facetToggle').textContent='Filters'
  limit=12
  document.querySelectorAll('#products .tabs a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+(size||'products').toLowerCase()))
  active=size
+ if(size==='Double')el('facets').querySelector('input[name=Category][value="0"]').checked=true
  sizes.forEach(s=>s.hidden=s.dataset.size!==size)
  document.querySelectorAll('.beds a').forEach(a=>a.toggleAttribute('aria-current',a.textContent===size))
  for(const id of ['keyword','fabric','sorting'])el(id).value=''
@@ -77,7 +96,7 @@ function route(){
 }
 window.addEventListener('hashchange',route)
 document.querySelectorAll('.beds a').forEach(a=>a.onclick=e=>{e.preventDefault();history.pushState(null,'',a.hash);route()})
-document.querySelectorAll('#explore[href^="#"],.rackHead a,#products .tabs a,nav a[href="#products"],nav a[href="#velvet"],nav a[href="#kids"],nav a[href="#anokhi"]').forEach(a=>a.onclick=e=>{if(a.hostname!==location.hostname||!a.hash)return;e.preventDefault();history.pushState(null,'',a.hash);route();el('products').scrollIntoView()})
+document.querySelectorAll('#explore[href^="#"],.rackHead a,#products .tabs a,nav a[href="#double"],nav a[href="#products"],nav a[href="#velvet"],nav a[href="#kids"],nav a[href="#anokhi"]').forEach(a=>a.onclick=e=>{if(a.hostname!==location.hostname||!a.hash)return;e.preventDefault();history.pushState(null,'',a.hash);route();el('products').scrollIntoView()})
 el('reset').onclick=()=>{history.replaceState(null,'','#products');filter()}
 el('keyword').oninput=tiles
 el('fabric').onchange=el('sorting').onchange=tiles
@@ -99,13 +118,15 @@ el('find').onclick=()=>{
 }
 el('saved').onclick=()=>drawer('Wishlist',all().filter(p=>saved.has(p.id)).map(row).join('')||'<p>Tap the heart on a print to save it on this device.</p>')
 function collect(p){
+ if(catalogOnly)return window.storeCart.add(p.sku)
  requests.set(p.id,{id:p.id,size:p.size});update();openBag()
 }
 function detail(p){
  const photos=[p.photo,...(p.gallery||[]),p.extra].filter(Boolean)
  const variants=items.filter(v=>v.name===p.name&&v.sku.split('-')[0]===p.sku.split('-')[0])
  const choices=variants.length>1?'<div class="variants">'+variants.map(v=>'<button data-detail="'+esc(v.id)+'" aria-pressed="'+(v.id===p.id)+'">'+esc(v.size)+'</button>').join('')+'</div>':''
- drawer(p.name,'<img src="'+esc(p.photo)+'" alt="'+esc(p.name)+'">'+(photos.length>1?'<button class="under" id="angle">Next photo · 1 / '+photos.length+'</button>':'')+choices+'<div class="row"><b>'+esc(p.size)+' · '+(p.price?money(p.price):'Ask for price')+'</b>'+saveButton(p)+'</div><p>'+esc([p.dimensions,p.cotton,p.sku].filter(Boolean).join(' · '))+'</p>'+(p.pending?'<p>Contact us to confirm availability.</p><div class="buy"><button data-inquire="'+esc(p.id)+'">Add to enquiry</button><a href="'+wa('please confirm price and availability for '+p.name+' '+p.sku)+'">WhatsApp ↗</a></div>':p.stock?'<button class="btn" data-add="'+esc(p.id)+'">Add to bag</button>':actions(p))+'<button class="under" id="guideLink">Size guide</button>')
+ drawer(p.name,'<img src="'+esc(p.photo)+'" alt="'+esc(p.name)+'">'+(photos.length>1?'<button class="under" id="angle">Next photo · 1 / '+photos.length+'</button>':'')+choices+'<div class="row"><b>'+esc(p.size)+' · '+(p.price?money(p.price):'Ask for price')+'</b>'+saveButton(p)+'</div><p>'+esc([p.dimensions,p.cotton,p.sku].filter(Boolean).join(' · '))+'</p>'+(p.pending?'<p>Contact us to confirm availability.</p><div class="buy"><button data-inquire="'+esc(p.id)+'">' + (catalogOnly?'Add to cart':'Add to enquiry') + '</button><a href="'+wa('please confirm price and availability for '+p.name+' '+p.sku)+'">WhatsApp ↗</a></div>':p.stock?'<button class="btn" data-add="'+esc(p.id)+'">Add to bag</button>':actions(p))+'<button class="under" id="guideLink">Size guide</button>')
+ if(p.size==='Double')inside.querySelector('.row').insertAdjacentHTML('afterend',el('doublePromo').innerHTML)
  let index=0
  if(photos.length>1)el('angle').onclick=()=>{index=(index+1)%photos.length;inside.querySelector('img').src=photos[index];el('angle').textContent='Next photo · '+(index+1)+' / '+photos.length}
  if(catalogOnly&&p.page){
@@ -116,6 +137,7 @@ function detail(p){
  el('guideLink').onclick=()=>{panel.close();location.hash='guide'}
 }
 function update(){
+ if(catalogOnly)return window.storeCart.count()
  write('requests',[...requests])
  el('count').textContent=requests.size+[...bag.values()].reduce((n,p)=>n+p.qty,0)
 }
@@ -126,6 +148,10 @@ function openBag(){
  lines.push(p.qty+' × '+p.name+' '+p.size+' ('+p.sku+')')
  html+=row(p)+'<button data-minus="'+esc(p.id)+'">−</button> '+p.qty+' <button data-add="'+esc(p.id)+'">+</button>'
  }
+ const pricing=doubleBundle([...bag.values()])
+ if(pricing.quote)html+='<p>Four or more Double Bed sheets require a WhatsApp quote.</p>'
+ if(pricing.count)lines.push(pricing.quote?'Please quote four or more Double Bed sheets.':'Double Bed bundle '+money(pricing.bundle))
+ total=pricing.total
  if(total)html+='<p>Total '+money(total)+'</p>'+(enabled?'<button class="btn" id="proceed">Checkout for pickup</button>':'')
  if(requests.size)html+='<h3>Availability enquiries</h3><p>Confirm stock on WhatsApp before ordering these prints.</p>'
  for(const [k,v] of requests){
@@ -138,7 +164,7 @@ function openBag(){
  el('continue').onclick=()=>{panel.close();filter();location.hash='products';el('products').scrollIntoView()}
  if(el('proceed'))el('proceed').onclick=()=>{panel.close();render();window.openAccount(true)}
 }
-el('basket').onclick=openBag
+if(!catalogOnly)el('basket').onclick=openBag
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return
  const d=b.dataset
@@ -190,6 +216,9 @@ function render(){
   total+=p.price*p.qty;count+=p.qty
   el('lines').append(row)
  }
+ const pricing=doubleBundle([...bag.values()])
+ if(pricing.quote){form.hidden=true;el('sum').textContent='Ask on WhatsApp for four or more Double Bed sheets';update();return}
+ total=pricing.total
  el('sum').textContent=count?'Total '+money(total):'Your bag is empty.'
  update()
 }

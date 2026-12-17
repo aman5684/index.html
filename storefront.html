@@ -153,7 +153,7 @@ figure{aspect-ratio:1.14}
 #account details p{margin:7px 0}
 @media(max-width:560px){nav{gap:7px;font-size:13px;flex-wrap:wrap}#account{padding:20px}}
 </style>
-<link rel="icon" type="image/svg+xml" sizes="any" href="cotton-icon.svg"><link rel="stylesheet" href="store.css"><link rel="stylesheet" href="boutique.css"></head>
+<link rel="icon" type="image/svg+xml" sizes="any" href="cotton-icon.svg"><link rel="stylesheet" href="store.css"><link rel="stylesheet" href="boutique.css"><link rel="stylesheet" href="deals.css"></head>
 <body id="home">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="phone" viewBox="0 0 24 24"><path d="M4 3h4l2 5-3 2q2 5 7 7l2-3 5 2v4q0 2-4 1C10 20 4 14 3 7Q2 3 4 3Z"/></symbol>
@@ -166,7 +166,7 @@ figure{aspect-ratio:1.14}
 <a class="brand" href="#home"><img src="Cotton%20bazar%20logo%20copy.png" alt="CottonBazar Nepal"></a>
 <div class="actions"><button id="find" aria-label="Search"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6"/></svg></button><button id="saved" aria-label="Wishlist"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3 12C-3 5 6 -1 12 6 18 -1 27 5 21 12Z"/></svg><small id="likes"></small></button><button id="accountButton" aria-label="Account"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM3 22a9 8 0 0 1 18 0"/></svg><span id="accountLabel">Log in</span></button><button id="basket" aria-label="Shopping bag"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16l1 15H3ZM8 9V6a4 4 0 0 1 8 0v3"/></svg><small id="count">0</small></button></div>
 </header>
-<div id="shade" hidden></div><nav id="nav" aria-label="Shop"><button id="closeNav" aria-label="Close menu">×</button><a href="#products">All bedsheets</a><a href="#sizes">Shop by size</a><a href="#anokhi">Anokhi</a><a href="#velvet">Velvet sets</a><a href="#kids">Kids print</a><a href="#offers">Offers</a><a href="#guide">Size guide</a><a href="#locations">Our stores</a><a href="#contact">Wholesale</a></nav></div>
+<div id="shade" hidden></div><nav id="nav" aria-label="Shop"><button id="closeNav" aria-label="Close menu">×</button><a href="#products">All bedsheets</a><a href="#double">Double Bed</a><a href="#sizes">Shop by size</a><a href="#anokhi">Anokhi</a><a href="#velvet">Velvet sets</a><a href="#kids">Kids print</a><a href="#offers">Offers</a><a href="#guide">Size guide</a><a href="#locations">Our stores</a><a href="#contact">Wholesale</a></nav></div>
 <main>
 <section class="hero" aria-label="Featured bedding" aria-roledescription="carousel">
 <a id="bannerLink" href="#double"><img id="feature" src="D05.jpg" alt="Rose Mandala cotton bedsheet" fetchpriority="high"></a>
@@ -188,7 +188,7 @@ figure{aspect-ratio:1.14}
 <section id="products">
 <h2 class="sectionTitle" id="resultsTitle">Explore bedsheets</h2>
 <div class="tabs"><a href="#products">All prints</a><a href="#velvet">Velvet Sets</a><a href="#anokhi">Anokhi</a><a href="#double">Double</a><a href="#kids">Kids Print</a></div><div id="filters"><input type="search" id="keyword" aria-label="Search bedsheets" placeholder="Search prints, sizes or fabric"><select id="fabric" aria-label="Fabric"><option value="">All fabrics</option></select><select id="sorting" aria-label="Sort products"><option value="">Featured</option><option value="asc">Price low to high</option><option value="desc">Price high to low</option></select><button id="reset">Clear filters</button></div>
-<button id="facetToggle" aria-controls="facets" aria-expanded="false">Filters</button><div class="listing"><aside id="facets" aria-label="Product filters"></aside><div class="results"><div class="grid" id="tiles"></div><button class="btn" id="more" hidden>Show more</button></div></div>
+<button id="facetToggle" aria-controls="facets" aria-expanded="false">Filters</button><div id="doublePromo" hidden><div class="deal"><div><strong>Double Bed · Mix &amp; match</strong><small>Any prints · 90 × 100 inches</small></div><div class="tiers"><span>Buy 1<b>NPR 1,500</b></span><span>Buy 2<b>NPR 2,500</b></span><span>Buy 3<b>NPR 3,500</b></span></div><a href="https://wa.me/9779801148204?text=Please%20quote%20four%20or%20more%20Double%20Bed%20sheets">4+ sheets? Ask on WhatsApp ↗</a></div></div><div class="listing"><aside id="facets" aria-label="Product filters"></aside><div class="results"><div class="grid" id="tiles"></div><button class="btn" id="more" hidden>Show more</button></div></div>
 <div class="more" id="collections"><h3>Explore our Instagram collections</h3><div class="links"><a href="https://www.instagram.com/stories/highlights/17888587131446977/?hl=en">Bedding sets ↗</a><a href="https://www.instagram.com/stories/highlights/18132883222472554/?hl=en">Kids’ bedding ↗</a><a href="https://www.instagram.com/stories/highlights/18039106505430814/?hl=en">Lace bedsheets ↗</a><a href="https://www.instagram.com/stories/highlights/18069015152095838/?hl=en">Anookhi bedding ↗</a><a href="https://www.instagram.com/stories/highlights/17939427488817740/?hl=en">Dohars & sheets ↗</a></div></div>
 </section>
 <section id="guide"><div><div class="label">Size guide</div><h2>Will it fit my bed?</h2><p>Measure your mattress before choosing a sheet. Bed sizes can vary even when the names match.</p></div>
@@ -223,6 +223,6 @@ figure{aspect-ratio:1.14}
 <div class="links"><a href="https://www.facebook.com/cottonbazarnepal/">Facebook ↗</a><a href="https://www.instagram.com/cottonbazarnepal/">Instagram ↗</a><a href="https://www.tiktok.com/@cottonbazarnepal">TikTok ↗</a></div>
 <small>© 2026 Cotton Bazar Nepal</small></footer>
 <script src="account.js"></script>
-<script src="catalog.js"></script><script src="offers.js"></script><script src="offers-ui.js"></script><script src="boutique.js"></script><script src="shop.js?v=3401d35"></script>
+<script src="catalog.js"></script><script src="offers.js"></script><script src="offers-ui.js?v=bundle1"></script><script src="bundle.js"></script><script src="boutique.js?v=bundle1"></script><script src="shop.js?v=bundle1"></script>
 </body></html>
 

@@ -1,3 +1,4 @@
+import './bundle.js'
 import {createServer} from 'node:http'
 import {accounts} from './accounts.mjs'
 import {inventory} from './inventory.mjs'
@@ -10,7 +11,7 @@ const sizes=['Single','Double','Queen','King','Super King','Kids']
 const stores=['Maharajgunj','Kumaripati','New Baneshwor']
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml'}
 const folder=fileURLToPath(new URL('./',import.meta.url))
-const allowed=new Set(["boutique.js","offers-ui.js","offers.js","boutique.css","velvet-set.svg","dohar-set.svg","A01.jpg","A02.jpg","A03.jpg","A04.jpg","A05.jpg","A06.jpg","A07.jpg","A08.jpg","A09.jpg","account.js","admin.css","admin.html","admin.js","blue-leaf.jpg","catalog.js","Cotton bazar logo copy.png","cotton-icon.svg","D01.jpg","D02.jpg","D03.jpg","D04.jpg","D05.jpg","D06.jpg","D07.jpg","D08.jpg","D09.jpg","D10.jpg","D11.jpg","D12.jpg","D13.jpg","D14.jpg","D15.jpg","D16.jpg","D17.jpg","D18.jpg","D19.jpg","D20.jpg","D21.jpg","D22.jpg","D23.jpg","D24.jpg","D25.jpg","D26.jpg","D27.jpg","D28.jpg","D29.jpg","D30.jpg","D31.jpg","D32.jpg","D33.jpg","D34.jpg","D35.jpg","D36.jpg","D37.jpg","D38.jpg","D39.jpg","D40.jpg","D41.jpg","D42.jpg","D43.jpg","D44.jpg","D45.jpg","D46.jpg","hero.js","index.html","K01.jpg","K02.jpg","K03.jpg","K04.jpg","K05.jpg","K06.jpg","K07.jpg","K08.jpg","K09.jpg","K10.jpg","K11.jpg","K12.jpg","K13.jpg","K14.jpg","K15.jpg","K16.jpg","K17.jpg","K18.jpg","K19.jpg","olive-floral.jpg","pink-blossom.jpg","preview.html","shop.js","store.css","velvet-1.jpg","velvet-10.jpg","velvet-11.jpg","velvet-12.jpg","velvet-13.jpg","velvet-14.jpg","velvet-15.jpg","velvet-16.jpg","velvet-17.jpg","velvet-18.jpg","velvet-19.jpg","velvet-2.jpg","velvet-20.jpg","velvet-21.jpg","velvet-22.jpg","velvet-23.jpg","velvet-24.jpg","velvet-25.jpg","velvet-26.jpg","velvet-27.jpg","velvet-28.jpg","velvet-29.jpg","velvet-3.jpg","velvet-30.jpg","velvet-31.jpg","velvet-32.jpg","velvet-4.jpg","velvet-5.jpg","velvet-6.jpg","velvet-7.jpg","velvet-8.jpg","velvet-9.jpg"])
+const allowed=new Set(["bundle.js","deals.css","cart.js","boutique.js","offers-ui.js","offers.js","boutique.css","velvet-set.svg","dohar-set.svg","A01.jpg","A02.jpg","A03.jpg","A04.jpg","A05.jpg","A06.jpg","A07.jpg","A08.jpg","A09.jpg","account.js","admin.css","admin.html","admin.js","blue-leaf.jpg","catalog.js","Cotton bazar logo copy.png","cotton-icon.svg","D01.jpg","D02.jpg","D03.jpg","D04.jpg","D05.jpg","D06.jpg","D07.jpg","D08.jpg","D09.jpg","D10.jpg","D11.jpg","D12.jpg","D13.jpg","D14.jpg","D15.jpg","D16.jpg","D17.jpg","D18.jpg","D19.jpg","D20.jpg","D21.jpg","D22.jpg","D23.jpg","D24.jpg","D25.jpg","D26.jpg","D27.jpg","D28.jpg","D29.jpg","D30.jpg","D31.jpg","D32.jpg","D33.jpg","D34.jpg","D35.jpg","D36.jpg","D37.jpg","D38.jpg","D39.jpg","D40.jpg","D41.jpg","D42.jpg","D43.jpg","D44.jpg","D45.jpg","D46.jpg","hero.js","index.html","K01.jpg","K02.jpg","K03.jpg","K04.jpg","K05.jpg","K06.jpg","K07.jpg","K08.jpg","K09.jpg","K10.jpg","K11.jpg","K12.jpg","K13.jpg","K14.jpg","K15.jpg","K16.jpg","K17.jpg","K18.jpg","K19.jpg","olive-floral.jpg","pink-blossom.jpg","preview.html","shop.js","store.css","velvet-1.jpg","velvet-10.jpg","velvet-11.jpg","velvet-12.jpg","velvet-13.jpg","velvet-14.jpg","velvet-15.jpg","velvet-16.jpg","velvet-17.jpg","velvet-18.jpg","velvet-19.jpg","velvet-2.jpg","velvet-20.jpg","velvet-21.jpg","velvet-22.jpg","velvet-23.jpg","velvet-24.jpg","velvet-25.jpg","velvet-26.jpg","velvet-27.jpg","velvet-28.jpg","velvet-29.jpg","velvet-3.jpg","velvet-30.jpg","velvet-31.jpg","velvet-32.jpg","velvet-4.jpg","velvet-5.jpg","velvet-6.jpg","velvet-7.jpg","velvet-8.jpg","velvet-9.jpg"])
 function asset(name){
  if(!allowed.has(name))throw Error("Unknown asset")
  if(!/^[a-z0-9][a-z0-9 _.-]*$/i.test(name)||!types[extname(name)])throw Error('Unknown asset')
@@ -50,6 +51,9 @@ export function shop(file,items,enabled=false,origin=''){
     total+=line.qty*p.price
     lines.push({sku:p.sku,name:p.name,size:p.size,cotton:p.cotton,qty:line.qty,price:p.price})
    }
+   const pricing=globalThis.doubleBundle(lines)
+   if(pricing.quote){db.exec('ROLLBACK');return [409,{error:'Please request a WhatsApp quote for four or more Double Bed sheets.'}]}
+   total=pricing.total
    const id=randomUUID()
    db.prepare('INSERT INTO orders(id,request,customer,phone,store,lines,total,owner) VALUES(?,?,?,?,?,?,?,?)').run(id,o.key,o.name.trim(),o.phone,o.store,JSON.stringify(lines),total,owner)
    db.exec('COMMIT')

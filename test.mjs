@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 const origin='http://localhost'
 const items=['Single','Double','Queen','King','Super King'].map((size,i)=>({size,sku:'test'+i,price:100,stock:1,name:'Test',cotton:'Sample',photo:'blue-leaf.jpg'}))
+for(const sku of ['D01-DOUBLE','D02-DOUBLE'])items.push({...items[1],sku,price:1500,stock:10})
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {setup} from './accounts.mjs'
@@ -45,7 +46,7 @@ try{
  const race=await Promise.all([post([{...a,sku:'test3'}]),post([{...a,sku:'test3'}])])
  assert.deepEqual(race.map(r=>r.status).sort(),[201,409])
  const catalog=await (await fetch(url+'/api/products')).json()
- assert.deepEqual(catalog.items.map(i=>i.stock),[1,0,0,0,1])
+ assert.deepEqual(catalog.items.map(i=>i.stock),[1,0,0,0,1,10,10])
  console.log('PASS: assets, private storage, price and stock validation, atomic orders, retry, final-unit race, size inventory')
  assert.equal((await (await request('orders')).json()).orders.length,2)
  const old=cookie
@@ -74,6 +75,16 @@ try{
  assert.equal((await getItems()).find(p=>p.sku===a.sku).stock,1)
  const pending=(await (await request('admin/orders')).json()).orders.find(o=>o.status==='pending')
  assert.equal((await request('admin/order',{id:pending.id,status:'complete'})).status,200)
+ const firstDouble={sku:'D01-DOUBLE',qty:1,price:1500},secondDouble={...firstDouble,sku:'D02-DOUBLE'}
+ for(const [lines,expected] of [[[firstDouble],1500],[[firstDouble,secondDouble],2500],[[firstDouble,{...secondDouble,qty:2}],3500]]){
+  const r=await post(lines)
+  assert.equal(r.status,201)
+  assert.equal((await r.json()).total,expected)
+ }
+ const stockBefore=(await getItems()).find(p=>p.sku===firstDouble.sku).stock
+ assert.equal((await post([firstDouble,{...secondDouble,qty:3}])).status,409)
+ assert.equal((await getItems()).find(p=>p.sku===firstDouble.sku).stock,stockBefore)
+ console.log('PASS: Double Bed bundle totals, mixed prints and stock rollback for quotes')
  console.log('PASS: photo upload and retrieval, edit conflicts, order completion, single stock restoration')
  await request('logout',{})
  await login('login','buyer1')
