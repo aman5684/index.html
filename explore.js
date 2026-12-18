@@ -131,52 +131,116 @@ const anchors=[...photos.querySelectorAll('a')],photo=anchors[0].querySelector('
 const sources=[...new Set(anchors.map(a=>a.href))]
 photos.innerHTML='<div class="photoStage"><button class="zoom" aria-label="Enlarge photo"></button></div><div class="thumbs"></div>'
 $('.zoom').append(photo)
+const stage=$('.photoStage'),zoom=$('.zoom'),thumbs=$('.thumbs')
+const title=photo.alt
+zoom.setAttribute('aria-label','Open full-screen photos')
+zoom.setAttribute('aria-haspopup','dialog')
 const viewer=document.createElement('dialog')
 viewer.className='viewer'
-viewer.innerHTML='<button aria-label="Close photo">×</button><img alt="Enlarged product photo">'
+viewer.setAttribute('aria-label',title+' photo gallery')
+viewer.innerHTML='<div class="fullFrame"><img></div><button class="closePhoto" aria-label="Close photo">×</button><span class="imageCount" aria-live="polite"></span>'
 document.body.append(viewer)
-let index=0
-const thumbs=$('.thumbs')
+const enlarged=viewer.querySelector('img'),counter=viewer.querySelector('.imageCount')
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+let index=0,timer,inView=false,held=false,enteredFullscreen=false
+function schedule(){
+ clearTimeout(timer)
+ if(sources.length>1&&inView&&!held&&!viewer.open&&!document.hidden&&!motion.matches){
+  timer=setTimeout(()=>show(index+1,true),3700)
+ }
+}
+function slide(img,dir,auto){
+ const box=img.parentElement
+ box.querySelector('.outgoing')?.remove()
+ img.getAnimations().forEach(a=>a.cancel())
+ if(!motion.matches&&img.complete&&img.naturalWidth){
+  const last=img.cloneNode()
+  last.className='outgoing'
+  last.setAttribute('aria-hidden','true')
+  box.append(last)
+  const timing={duration:auto?1050:360,easing:'cubic-bezier(.42,0,.2,1)'}
+  const move=x=>'translateX('+x+'%)'
+  const leaving=last.animate([{transform:move(0)},{transform:move(-100*dir)}],timing)
+  leaving.onfinish=()=>last.remove()
+  img.animate([{transform:move(100*dir)},{transform:move(0)}],timing)
+ }
+}
+function show(i,auto=false){
+ const next=(i+sources.length)%sources.length
+ if(next!==index)slide(viewer.open?enlarged:photo,i>index?1:-1,auto)
+ index=next
+ enlarged.src=photo.src=sources[index]
+ enlarged.alt=photo.alt=title+' · '+(index+1)+' of '+sources.length
+ counter.textContent=(index+1)+' / '+sources.length
+ for(const [j,b] of [...thumbs.children].entries()){
+  b.setAttribute('aria-pressed',j===index)
+  if(j===index&&(b.offsetLeft<thumbs.scrollLeft||b.offsetLeft+b.offsetWidth>thumbs.scrollLeft+thumbs.clientWidth))thumbs.scrollLeft=b.offsetLeft
+ }
+ schedule()
+}
 if(sources.length>1){
- for(const container of [$('.photoStage'),viewer]){
+ for(const container of [stage,viewer]){
   for(const dir of [-1,1]){
    const arrow=document.createElement('button')
    arrow.className='imageArrow '+(dir<0?'back':'forward')
    arrow.setAttribute('aria-label',dir<0?'Previous product photo':'Next product photo')
    arrow.textContent=dir<0?'‹':'›'
-   arrow.onclick=e=>{e.stopPropagation();show(index+dir)}
+   arrow.onclick=()=>show(index+dir)
    container.append(arrow)
   }
  }
+ sources.forEach((src,i)=>{
+  const b=document.createElement('button')
+  b.innerHTML='<img alt="View '+(i+1)+'" src="'+src+'">'
+  b.onclick=()=>show(i);thumbs.append(b)
+ })
+ new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;schedule()},{threshold:0}).observe(stage)
+ document.addEventListener('visibilitychange',schedule)
+ window.addEventListener('pageshow',schedule)
+ motion.addEventListener('change',schedule)
 }else thumbs.hidden=true
-function show(i){
- const old=index,dir=i>old?1:-1
- index=(i+sources.length)%sources.length
- viewer.querySelector('img').src=photo.src=sources[index]
- for(const [j,b] of [...thumbs.children].entries()){
-  b.setAttribute('aria-pressed',j===index)
-  if(j===index){
-   const left=b.offsetLeft
-   if(left<thumbs.scrollLeft||left+b.offsetWidth>thumbs.scrollLeft+thumbs.clientWidth)thumbs.scrollLeft=left
-  }
- }
- if(old!==index&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
-  const img=viewer.open?viewer.querySelector('img'):photo
-  img.animate([{transform:'translateX('+(dir*45)+'%)',opacity:.45},{transform:'translateX(0)',opacity:1}],{duration:320,easing:'ease-out'})
+zoom.onclick=()=>{
+ clearTimeout(timer)
+ viewer.showModal()
+ document.documentElement.classList.add('photoOpen')
+ if((innerWidth>=760||matchMedia('(pointer: coarse)').matches)&&document.fullscreenEnabled&&!document.fullscreenElement&&document.documentElement.requestFullscreen){
+  document.documentElement.requestFullscreen().then(()=>{
+   enteredFullscreen=true
+   if(!viewer.open&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+  }).catch(()=>{})
  }
 }
-if(sources.length>1)sources.forEach((src,i)=>{
- const b=document.createElement('button')
- b.innerHTML='<img alt="View '+(i+1)+'" src="'+src+'">'
- b.onclick=()=>show(i);$('.thumbs').append(b)
+viewer.querySelector('.closePhoto').onclick=()=>viewer.close()
+viewer.onclose=()=>{
+ document.documentElement.classList.remove('photoOpen')
+ if(enteredFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+ enteredFullscreen=false;held=false;schedule()
+}
+document.addEventListener('fullscreenchange',()=>{
+ if(enteredFullscreen&&!document.fullscreenElement&&viewer.open)viewer.close()
 })
-$('.zoom').onclick=()=>viewer.showModal()
-viewer.onclick=()=>viewer.close()
-for(const el of [$('.photoStage'),viewer]){
+for(const el of [stage,viewer]){
  let start
- el.ontouchstart=e=>start=e.touches[0]
- el.ontouchend=e=>{if(!start)return;const dx=e.changedTouches[0].clientX-start.clientX;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(e.changedTouches[0].clientY-start.clientY))show(index+(dx<0?1:-1))}
- el.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();show(index+(e.key==='ArrowLeft'?-1:1))}}
+ el.ontouchstart=e=>{
+  start=e.touches.length===1?e.touches[0]:null
+  held=true;clearTimeout(timer)
+ }
+ el.ontouchcancel=()=>{held=false;start=null;schedule()}
+ el.ontouchend=e=>{
+  held=false;schedule()
+  if(!start||e.touches.length||sources.length===1)return
+  const dx=e.changedTouches[0].clientX-start.clientX
+  if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(e.changedTouches[0].clientY-start.clientY)){
+   if(e.cancelable)e.preventDefault()
+   show(index+(dx<0?1:-1))
+  }
+  start=null
+ }
+ el.onkeydown=e=>{
+  if(['ArrowRight','ArrowLeft'].includes(e.key)){
+   e.preventDefault();show(index+(e.key==='ArrowLeft'?-1:1))
+  }
+ }
 }
 show(0)
 const buttons=[...document.querySelectorAll('.detail [data-cart]')]
