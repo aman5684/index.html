@@ -68,8 +68,11 @@ export class OrderBook extends DurableObject{
   }
   if(path==='login'&&post){
    if(this.blocked('login:'+ip,10))return fail('Try again in 10 minutes.',429)
-   const key=await digest(String(data.password||''))
-   if(data.username!=='admin'||key!==this.env.ADMIN_KEY_HASH)return fail('Incorrect admin login.',401)
+   const enc=new TextEncoder()
+   const material=await crypto.subtle.importKey('raw',enc.encode(String(data.password||'')),'PBKDF2',false,['deriveBits'])
+   const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:100000,salt:enc.encode(this.env.ADMIN_SALT)},material,256)
+   const key=Array.from(new Uint8Array(bits),v=>v.toString(16).padStart(2,'0')).join('')
+   if(data.username!=='cottonbazar'||!this.env.ADMIN_SALT||!crypto.subtle.timingSafeEqual(enc.encode(key),enc.encode(this.env.ADMIN_KEY_HASH)))return fail('Incorrect admin login.',401)
    const secret=crypto.randomUUID()+crypto.randomUUID(),hash=await digest(secret)
    this.sql.exec('DELETE FROM sessions WHERE expires<=? OR hash=?',Date.now(),session)
    this.sql.exec('INSERT INTO sessions VALUES(?,?,?)',hash,Date.now()+3600000,key)

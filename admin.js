@@ -64,7 +64,7 @@ function warn(e){
   $('heading').textContent='Admin sign-in required'
   $('tools').replaceChildren()
   document.querySelector('nav').replaceChildren()
-  $('page').innerHTML='<form id="adminLogin" method="post"><h2>Store admin</h2><label>Username<input name="username" value="admin" autocomplete="username" readonly></label><label>Private admin key<input type="password" autocomplete="current-password" name="password" required></label><button class="primary">Sign in</button></form>'
+  $('page').innerHTML='<form id="adminLogin" method="post"><h2>Store admin</h2><label>Username<input name="username" autocomplete="username" required></label><label>Password<input type="password" autocomplete="current-password" name="password" required></label><button class="primary">Sign in</button></form>'
   $('note').textContent='Sign in to view private orders.'
   $('adminLogin').onsubmit=async ev=>{
    ev.preventDefault()
