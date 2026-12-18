@@ -12,16 +12,111 @@ if($('#home')){
  }).join('')
  section.innerHTML='<div class="tileRow">'+tiles+'</div><div class="rail" aria-label="Featured collections">'+slides+'</div><div class="railControls"><button aria-label="Previous photos">←</button><button>Pause</button><button aria-label="Next photos">→</button></div>'
  $('#offers').before(section)
- const rail=$('.rail'),[prev,play,next]=section.querySelectorAll('button')
- let paused=matchMedia('(prefers-reduced-motion:reduce)').matches
- const step=dir=>{
-  const end=rail.scrollWidth-rail.clientWidth
-  const x=rail.scrollLeft
-  rail.scrollTo({left:dir>0&&x>end-3?0:dir<0&&x<3?end:x+dir*(rail.children[1].offsetLeft-rail.children[0].offsetLeft),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})
+ const rail=section.querySelector('.rail'),[prev,play,next]=section.querySelectorAll('button')
+ const track=document.createElement('div')
+ track.className='photoTrack'
+ const originals=[...rail.children]
+ const count=originals.length
+ function duplicate(a){
+  const copy=a.cloneNode(true)
+  copy.tabIndex=-1
+  copy.setAttribute('aria-hidden','true')
+  return copy
  }
- function state(){play.textContent=paused?'Play':'Pause'}
- state();prev.onclick=()=>step(-1);next.onclick=()=>step(1);play.onclick=()=>{paused=!paused;state()}
- setInterval(()=>{if(!paused&&!document.hidden&&!section.matches(':hover,:focus-within')&&rail.getBoundingClientRect().bottom>0&&rail.getBoundingClientRect().top<innerHeight)step(1)},3800)
+ track.append(...originals.slice(-2).map(duplicate),...originals,...originals.slice(0,2).map(duplicate))
+ rail.append(track)
+ for(const a of track.children){
+  a.draggable=false
+  a.firstElementChild.draggable=false
+  a.firstElementChild.decoding='async'
+ }
+ const reduced=matchMedia('(prefers-reduced-motion:reduce)')
+ let paused=reduced.matches,visible=false,position=0,step=0,center=0,frame,timer,drag,blockClick=false
+ function paint(x){
+  position=(x%count+count)%count
+  track.style.transform='translate3d('+(center-(position+2)*step)+'px,0,0)'
+ }
+ function measure(){
+  const first=track.children[0].getBoundingClientRect()
+  step=track.children[1].getBoundingClientRect().left-first.left
+  center=(rail.clientWidth-first.width)/2
+  paint(position)
+ }
+ function stop(){
+  clearTimeout(timer)
+  cancelAnimationFrame(frame)
+ }
+ function schedule(delay=1650){
+  clearTimeout(timer)
+  if(!paused&&visible&&!document.hidden&&!drag)timer=setTimeout(()=>glide(Math.floor(position+.001)+1,2050),delay)
+ }
+ function glide(target,duration){
+  stop()
+  const start=position,at=performance.now()
+  if(reduced.matches&&paused)duration=0
+  function tick(now){
+   const t=duration?Math.min(1,Math.max(0,(now-at)/duration)):1
+   paint(start+(target-start)*(1-Math.cos(Math.PI*t))/2)
+   if(t<1)frame=requestAnimationFrame(tick)
+   else schedule()
+  }
+  frame=requestAnimationFrame(tick)
+ }
+ function state(){
+  play.textContent=paused?'Play':'Pause'
+  stop()
+  play.setAttribute('aria-label',paused?'Play slideshow':'Pause slideshow')
+  if(!paused)schedule(200)
+  else if(position%1)glide(Math.round(position),170)
+ }
+ prev.onclick=()=>glide(Math.ceil(position-.001)-1,480)
+ next.onclick=()=>glide(Math.floor(position+.001)+1,480)
+ play.onclick=()=>{paused=!paused;state()}
+ reduced.onchange=()=>{paused=reduced.matches;state()}
+ rail.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return
+  stop();blockClick=false
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:position}
+ }
+ rail.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId||!step)return
+  const dx=e.clientX-drag.x
+  if(!blockClick){
+   const dy=Math.abs(e.clientY-drag.y)
+   if(dy>7&&dy>Math.abs(dx)){drag=null;glide(Math.round(position),230);return}
+   if(Math.abs(dx)<7)return
+  }
+  if(!blockClick)rail.setPointerCapture(e.pointerId)
+  blockClick=true
+  paint(drag.start-dx/step)
+ }
+ function release(e){
+  if(!drag||drag.id!==e.pointerId)return
+  const delta=(drag.x-e.clientX)/step
+  drag=null
+  if(blockClick){
+   const target=Math.abs(delta)>.09&&e.type==='pointerup'?Math.round(position+Math.sign(delta)*.42):Math.round(position)
+   glide(target,370)
+  }else if(position%1)glide(Math.round(position),220)
+  else schedule()
+ }
+ window.addEventListener('pointerup',release)
+ window.addEventListener('pointercancel',release)
+ rail.addEventListener('click',e=>{if(blockClick&&e.detail){e.preventDefault();blockClick=false}},true)
+ rail.onfocusin=e=>{
+  const i=originals.indexOf(e.target)
+  if(i>=0&&e.target.matches(':focus-visible')){stop();rail.scrollLeft=0;paint(i)}
+ }
+ rail.onfocusout=()=>schedule()
+ function resume(){
+  stop()
+  if(visible&&!document.hidden)schedule(550)
+ }
+ new ResizeObserver(measure).observe(rail)
+ window.addEventListener('pageshow',resume)
+ new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()}).observe(rail)
+ document.addEventListener('visibilitychange',resume)
+ measure();state()
 }
 const photos=$('.detail .photos')
 if(!photos)return
