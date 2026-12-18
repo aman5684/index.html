@@ -1,7 +1,19 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="same-origin"><title>Delivery checkout | Cotton Bazar Nepal</title><link rel="icon" href="cotton-icon.svg"><link rel="stylesheet" href="checkout.css"></head>
 <body><header><a href="/#bag">← Cart</a><a href="/"><img src="cotton-icon.svg" alt="Cotton Bazar Nepal"></a><a href="tel:+9779801148204">Call us</a></header>
 <main><div class="title"><small>Cotton Bazar Nepal</small><h1>Delivery checkout</h1></div>
-<div id="layout"><section><h2>Delivery details</h2>
+<section id="access" hidden style="max-width:460px;margin:auto">
+<small>Customer account</small><h2 id="accessTitle">Sign in to checkout</h2>
+<p>Your cart is saved while you sign in.</p>
+<form id="customerLogin" method="post">
+<label>Username<input required autocomplete="username" name="username" minlength="3" maxlength="32" placeholder="Your username"></label>
+<label>Password<input required autocomplete="current-password" name="password" type="password" minlength="10" maxlength="128" placeholder="At least 10 characters"></label>
+<label id="repeat" hidden>Confirm password<input type="password" name="confirm" autocomplete="new-password"></label>
+<p role="alert" id="authError" style="color:#963820"></p>
+<button id="authenticate">Sign in</button>
+<button type="button" id="switchMode" style="background:white;color:#087568">New customer? Create account</button>
+</form></section>
+<div class="row" id="identity" hidden style="margin-bottom:16px"><span id="signedAs"></span><button style="width:auto;padding:8px 16px;margin:0" id="signOut">Sign out</button></div>
+<div id="layout" hidden><section><h2>Delivery details</h2>
 <form id="delivery" method="post" action="/api/delivery">
 <label>Full name<input name="name" required minlength="2" maxlength="80" autocomplete="name" placeholder="Your full name"></label>
 <label>Mobile number<input type="tel" name="phone" required maxlength="22" autocomplete="tel" inputmode="tel" placeholder="98XXXXXXXX"></label>
@@ -10,4 +22,4 @@
 <p id="error" role="alert"></p><button disabled id="place">Place order</button></form></section>
 <section class="summary"><div class="row"><h2>Your order</h2><a href="/#bag">Edit cart</a></div><div id="items"></div><div id="totals"></div></section></div>
 <section id="message" hidden aria-live="polite"></section></main>
-<script src="catalog.js"></script><script src="bundle.js"></script><script src="checkout.js?v=20486"></script></body></html>
+<script src="catalog.js"></script><script src="bundle.js"></script><script src="checkout.js?v=stock7"></script></body></html>

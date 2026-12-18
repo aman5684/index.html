@@ -39,7 +39,32 @@ export class OrderBook extends DurableObject{
   super(ctx,env)
   this.sql=ctx.storage.sql
   this.sql.exec("CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, request TEXT UNIQUE NOT NULL, customer TEXT NOT NULL,phone TEXT NOT NULL,address TEXT NOT NULL,lines TEXT NOT NULL,total INTEGER NOT NULL,savings INTEGER NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP,status TEXT DEFAULT 'pending');CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,expires INTEGER,version TEXT);CREATE INDEX IF NOT EXISTS latest ON orders(created DESC);")
+  this.sql.exec("CREATE TABLE IF NOT EXISTS customers(username TEXT PRIMARY KEY,salt TEXT,hash TEXT);CREATE TABLE IF NOT EXISTS customer_sessions(hash TEXT PRIMARY KEY,username TEXT,expires INTEGER);CREATE TABLE IF NOT EXISTS inventory(sku TEXT PRIMARY KEY,qty INTEGER,revision INTEGER);CREATE TABLE IF NOT EXISTS purchases(id TEXT PRIMARY KEY,username TEXT,reserved TEXT);")
   this.limits=new Map()
+ }
+ inventory(){
+  const counts=new Map(this.sql.exec('SELECT * FROM inventory').toArray().map(v=>[v.sku,v]))
+  return catalogue.map(p=>{
+   const row=counts.get(p.sku)
+   return {...p,pending:!row,stock:row?.qty??0,revision:row?.revision??0}
+  })
+ }
+ async customer(data,register){
+  const username=String(data.username||'').trim().toLowerCase()
+  if(!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username)||['admin','cottonbazar'].includes(username))return fail('Choose a different username of 3–32 letters, numbers, dots, underscores or hyphens.')
+  if(typeof data.password!=='string'||data.password.length<10||data.password.length>128)return fail('Use a password with 10–128 characters.')
+  const user=this.sql.exec('SELECT * FROM customers WHERE username=?',username).toArray()[0]
+  const salt=user?.salt||crypto.randomUUID(),enc=new TextEncoder()
+  const material=await crypto.subtle.importKey('raw',enc.encode(data.password),'PBKDF2',false,['deriveBits'])
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:100000,salt:enc.encode(salt)},material,256)
+  const hash=Array.from(new Uint8Array(bits),v=>v.toString(16).padStart(2,'0')).join('')
+  const secret=crypto.randomUUID()+crypto.randomUUID(),session=await digest('Bearer '+secret)
+  if(register){
+   if(!this.sql.exec('INSERT OR IGNORE INTO customers VALUES(?,?,?) RETURNING username',username,salt,hash).toArray().length)return fail('That username is taken. Sign in or choose another.',409)
+  }else if(!user||!crypto.subtle.timingSafeEqual(enc.encode(hash),enc.encode(user.hash)))return fail('Incorrect username or password.',401)
+  this.sql.exec('DELETE FROM customer_sessions WHERE expires<=?',Date.now())
+  this.sql.exec('INSERT INTO customer_sessions VALUES(?,?,?)',session,username,Date.now()+43200000)
+  return json({username,session:secret})
  }
  blocked(ip,limit){
   const now=Date.now()
@@ -62,9 +87,19 @@ export class OrderBook extends DurableObject{
    if(!data||typeof data!=='object')return fail('Invalid form.')
   }
   if(path==='delivery'&&!post)return json({delivery:true})
-  if(path==='delivery'&&post){
+  if(post&&['customer/login','customer/register'].includes(path)){
+   if(this.blocked('customer:'+ip,20))return fail('Try again in 10 minutes.',429)
+   return this.customer(data,path==='customer/register')
+  }
+  if(path.startsWith('customer/')||path==='delivery'){
+   const key=await digest(req.headers.get('Authorization')||'')
+   const user=this.sql.exec('SELECT username FROM customer_sessions WHERE hash=? AND expires>?',key,Date.now()).toArray()[0]
+   if(!user)return fail('Sign in to place an order.',401)
+   if(path==='customer/me'&&!post)return json(user)
+   if(path==='customer/logout'&&post){this.sql.exec('DELETE FROM customer_sessions WHERE hash=?',key);return json({ok:true})}
+   if(path!=='delivery')return fail('Not found.',404)
    if(this.blocked('order:'+ip,30))return fail('Please wait a few minutes before retrying.',429)
-   return this.order(data)
+   return this.ctx.storage.transactionSync(()=>this.order(data,user.username))
   }
   if(path==='login'&&post){
    if(this.blocked('login:'+ip,10))return fail('Try again in 10 minutes.',429)
@@ -84,6 +119,14 @@ export class OrderBook extends DurableObject{
    return json({ok:true},200,headers('',0))
   }
   if(!token||!this.sql.exec('SELECT 1 FROM sessions WHERE hash=? AND expires>? AND version=?',session,Date.now(),this.env.ADMIN_KEY_HASH).toArray().length)return fail('Admin sign-in required.',401)
+  if(path==='admin/inventory'&&!post)return json({items:this.inventory()})
+  if(path==='admin/stock'&&post){
+   if(!products.has(data.sku)||!Number.isSafeInteger(data.qty)||data.qty<0||data.qty>999999)return fail('Enter a valid stock quantity.')
+   const rev=this.sql.exec('SELECT revision FROM inventory WHERE sku=?',data.sku).toArray()[0]?.revision??0
+   if(rev!==data.revision)return fail('Stock changed. Close and refresh before editing.',409)
+   this.sql.exec('INSERT OR REPLACE INTO inventory VALUES(?,?,?)',data.sku,data.qty,rev+1)
+   return json({ok:true})
+  }
   if(path==='admin/orders'&&!post){
    const before=Number(url.searchParams.get('before')||Number.MAX_SAFE_INTEGER)
    if(!Number.isSafeInteger(before))return fail('Invalid page.')
@@ -92,12 +135,18 @@ export class OrderBook extends DurableObject{
   }
   if(path==='admin/order'&&post){
    if(!validKey(data.id)||!['cancel','complete'].includes(data.status))return fail('Invalid status.')
+   return this.ctx.storage.transactionSync(()=>{
    const r=this.sql.exec("UPDATE orders SET status=? WHERE id=? AND status='pending' RETURNING id",data.status,data.id).toArray()
+   if(r.length&&data.status==='cancel'){
+    const purchase=this.sql.exec('SELECT reserved FROM purchases WHERE id=?',data.id).toArray()[0]
+    for(const l of JSON.parse(purchase?.reserved||'[]'))this.sql.exec('UPDATE inventory SET qty=qty+?,revision=revision+1 WHERE sku=?',l.qty,l.sku)
+   }
    return r.length?json({ok:true}):fail('Order already updated. Refresh the list.',409)
+   })
   }
   return fail('Endpoint not found.',404)
  }
- order(data){
+ order(data,username){
   const {name,address,key,lines}=data
   const phone=typeof data.phone==='string'?data.phone.replace(/[\s-]/g,'').replace(/^\+?977(?=9\d{9}$)/,''):''
   if(!clean(name,2,80)||!clean(address,8,420)||!/^9\d{9}$/.test(phone)||!validKey(key)||!Array.isArray(lines)||!lines.length||lines.length>60)return fail('Check your name, Nepal mobile number, delivery address and cart.')
@@ -114,10 +163,20 @@ export class OrderBook extends DurableObject{
   const details=[name.trim(),phone,address.trim(),JSON.stringify(items)]
   const prior=this.sql.exec('SELECT id,total,customer,phone,address,lines FROM orders WHERE request=?',key).toArray()[0]
   if(prior){
+   if(!this.sql.exec('SELECT id FROM purchases WHERE id=? AND username=?',prior.id,username).toArray().length)return fail('Please reopen your cart.',409)
    if([prior.customer,prior.phone,prior.address,prior.lines].some((s,i)=>s!==details[i]))return fail('This cart already has an order. Contact the store before ordering again.',409)
    return json({id:prior.id,total:prior.total})
   }
+  const reserved=[]
+  for(const line of items){
+   const count=this.sql.exec('SELECT qty FROM inventory WHERE sku=?',line.sku).toArray()[0]
+   if(!count)continue
+   if(count.qty<line.qty)return fail(line.name+' ('+line.size+') · '+(count.qty?count.qty+' available':'out of stock')+'. Edit your cart.',409)
+   reserved.push({sku:line.sku,qty:line.qty})
+  }
+  for(const l of reserved)this.sql.exec('UPDATE inventory SET qty=qty-?,revision=revision+1 WHERE sku=?',l.qty,l.sku)
   const id=crypto.randomUUID()
+  this.sql.exec('INSERT INTO purchases VALUES(?,?,?)',id,username,JSON.stringify(reserved))
   this.sql.exec('INSERT INTO orders(id,request,customer,phone,address,lines,total,savings) VALUES(?,?,?,?,?,?,?,?)',id,key,...details,total,saved)
   return json({id,total},201)
  }

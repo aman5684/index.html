@@ -1,4 +1,12 @@
 (()=>{
+const topBar=document.querySelector('.bar')||document.createElement('div')
+if(!topBar.isConnected)(document.querySelector('.mast')||document.querySelector('header')||document.body.firstElementChild).before(topBar)
+topBar.style.cssText='display:flex;align-items:center;justify-content:center;gap:18px;padding:8px 6px;background:#143f3b;color:white;font-size:13px;line-height:1.5;flex-wrap:wrap;height:auto'
+topBar.innerHTML='<span id="retail">Retail &amp; wholesale · Kathmandu Valley</span><a href="/customer.html" style="color:white;text-decoration:underline;text-underline-offset:3px" id="shopperLink">Customer login</a><a style="color:white;text-decoration:underline;text-underline-offset:3px" href="/admin.html">Admin login</a>'
+if(matchMedia('(max-width:650px)').matches)topBar.querySelector('#retail').remove()
+function accountLabel(){document.getElementById('shopperLink').textContent=sessionStorage.getItem('cb-shopper')?'My account':'Customer login'}
+accountLabel()
+window.addEventListener('pageshow',accountLabel)
 const products=new Map(window.cottonCatalogue.map(p=>[p.sku,p]))
 const key='cotton-cart-v2',money=n=>'NPR '+n.toLocaleString('en-IN')
 const escape=t=>String(t).replace(/[<>&"']/g,c=>'&#'+c.charCodeAt(0)+';')
@@ -58,7 +66,7 @@ function render(){
  ${qty?`<div class="reward"><b>Double Bed offer</b><div class="meter">${[1,2,3].map(v=>'<i class="'+(v<=qty?'lit':'')+'"></i>').join('')}</div>${hint}
  ${qty<3?'<button data-browse>Choose another print →</button>':''}</div>`:''}
  ${list||'<div class="empty"><h3>Your cart is empty</h3><p>Mix any Double Bed prints for the bundle price.</p><button data-browse>Browse Double Bed →</button></div>'}</div>
- <div class="cartFoot">${n?`<div aria-live="polite">${summary}</div>${enabled&&!quote?'<a class="sendOrder" href="/checkout.html">Checkout · Delivery →</a>':''}<a class="sendOrder" target="_blank" rel="noopener" href="https://wa.me/9779801148204?text=${encodeURIComponent(message.join('\n'))}">${quote?'Request a quote':'Confirm availability'} on WhatsApp ↗</a>`:''}
+ <div class="cartFoot">${sessionStorage.getItem("cb-shopper")?'<button data-signout>Sign out of customer account</button>':''}${n?`<div aria-live="polite">${summary}</div>${enabled&&!quote?'<a class="sendOrder" href="/checkout.html">' + (sessionStorage.getItem('cb-shopper')?'Checkout · Delivery →':'Sign in to checkout →') + '</a>':''}<a class="sendOrder" target="_blank" rel="noopener" href="https://wa.me/9779801148204?text=${encodeURIComponent(message.join('\n'))}">${quote?'Request a quote':'Confirm availability'} on WhatsApp ↗</a>`:''}
  <button data-close>Continue shopping</button></div>`
  modal.querySelector('.cartScroll').scrollTop=pos
 }
@@ -73,6 +81,12 @@ function close(){
 }
 modal.oncancel=e=>{e.preventDefault();close()}
 modal.onclick=e=>{
+ if(e.target.closest('[data-signout]')){
+  const key='cb-shopper',token=sessionStorage.getItem(key)
+  sessionStorage.removeItem(key);accountLabel();render()
+  fetch((['www.cottonbazar.com.np','cottonbazar.com.np'].includes(location.hostname)?'https://cotton-bazar-orders.amanyadav45556.workers.dev':'')+'/api/customer/logout',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'}).catch(()=>{})
+  return
+ }
  if(e.target===modal&&e.clientX<modal.getBoundingClientRect().left)return close()
  const b=e.target.closest('button');if(!b)return
  const d=b.dataset
