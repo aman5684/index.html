@@ -51,9 +51,9 @@ const footer=read('index.html').match(/<footer id="contact">[\s\S]*?<\/footer>/)
 function page(file,title,desc,img,schema,body){
  write(file,`<!doctype html><html lang="en-NP"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${meta(title,desc,file,img)}
-<link rel="icon" href="cotton-icon.svg"><link rel="stylesheet" href="collections.css"><link rel="stylesheet" href="boutique.css"><link rel="stylesheet" href="deals.css">${json(schema)}<link rel="stylesheet" href="explore.css?v=shop18"></head>
+<link rel="icon" href="cotton-icon.svg"><link rel="stylesheet" href="collections.css"><link rel="stylesheet" href="boutique.css"><link rel="stylesheet" href="deals.css">${json(schema)}<link rel="stylesheet" href="explore.css?v=design20"></head>
 <body class="subpage">${header}
-<main>${body}</main>${footer}<script src="catalog.js"></script><script src="bundle.js"></script><script src="cart.js?v=shop18"></script><script src="boutique.js?v=shop18"></script><script src="explore.js?v=shop18"></script></body></html>`)
+<main>${body}</main>${footer}<script src="catalog.js"></script><script src="bundle.js"></script><script src="cart.js?v=shop18"></script><script src="boutique.js?v=shop18"></script><script src="explore.js?v=design20"></script></body></html>`)
 }
 const cards=prints=>'<div class="cards">'+prints.map(g=>`<a href="${g.file}" data-print="${g.id}"><img loading="lazy" src="${g.photos[0]}" alt="${esc(g.title)}"><strong>${esc(g.name)}</strong><span>${priceText(g)}</span></a>`).join('')+'</div>'
 for(const c of cats){
