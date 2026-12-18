@@ -142,6 +142,100 @@ viewer.innerHTML='<div class="fullFrame"><img></div><button class="closePhoto" a
 document.body.append(viewer)
 const enlarged=viewer.querySelector('img'),counter=viewer.querySelector('.imageCount')
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
+const frame=viewer.querySelector('.fullFrame')
+const controls=document.createElement('div')
+controls.className='photoZoom'
+controls.innerHTML='<button aria-label="Zoom out">−</button><button aria-label="Reset zoom" title="Reset zoom">100%</button><button aria-label="Zoom in">+</button>'
+viewer.append(controls)
+const [minus,reset,plus]=controls.children
+const fingers=new Map()
+let scale=1,tx=0,ty=0,gesture=null,lastTap=null
+function bounds(){
+ const width=frame.clientWidth,height=frame.clientHeight
+ const fit=Math.min(width/(enlarged.naturalWidth||1),height/(enlarged.naturalHeight||1))
+ return [Math.max(0,((enlarged.naturalWidth||1)*fit*scale-width)/2),Math.max(0,((enlarged.naturalHeight||1)*fit*scale-height)/2)]
+}
+function position(){
+ const [x,y]=bounds()
+ tx=Math.min(x,Math.max(-x,tx));ty=Math.min(y,Math.max(-y,ty))
+ enlarged.style.transform='translate3d('+tx+'px,'+ty+'px,0) scale('+scale+')'
+ frame.classList.toggle('magnified',scale>1)
+ reset.textContent=Math.round(scale*100)+'%'
+ minus.disabled=scale<=1;plus.disabled=scale>=5
+}
+function zoomAt(value,x=0,y=0){
+ enlarged.getAnimations().forEach(a=>a.cancel())
+ frame.querySelector('.outgoing')?.remove()
+ const old=scale
+ scale=Math.min(5,Math.max(1,value))
+ tx=x-(x-tx)*scale/old;ty=y-(y-ty)*scale/old
+ position()
+}
+function homeZoom(){
+ fingers.clear();gesture=null;lastTap=null
+ scale=1;tx=ty=0;position()
+}
+minus.onclick=()=>zoomAt(scale/1.5)
+plus.onclick=()=>zoomAt(scale*1.5)
+reset.onclick=homeZoom
+viewer.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey)return
+ if(['+','=','-','0'].includes(e.key)){
+  e.preventDefault()
+  if(e.key==='0')homeZoom()
+  else zoomAt(scale*(e.key==='-'?1/1.5:1.5))
+ }
+})
+function point(e){
+ const r=frame.getBoundingClientRect()
+ return {x:e.clientX-r.left-r.width/2,y:e.clientY-r.top-r.height/2}
+}
+frame.addEventListener('wheel',e=>{
+ e.preventDefault()
+ const {x,y}=point(e)
+ zoomAt(scale*Math.exp(-Math.sign(e.deltaY)*Math.min(.32,Math.abs(e.deltaY)*(e.deltaMode ? .13 : .004))),x,y)
+},{passive:false})
+function anchor(multi=false){
+ const [a,b]=fingers.values()
+ if(!a){gesture=null;return}
+ gesture={a,tx,ty,scale,multi,d:b?Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)):0,x:b?(a.x+b.x)/2:a.x,y:b?(a.y+b.y)/2:a.y}
+}
+frame.onpointerdown=e=>{
+ if(e.button!==0||fingers.size>=2)return
+ frame.setPointerCapture(e.pointerId)
+ fingers.set(e.pointerId,point(e))
+ if(fingers.size===2)lastTap=null
+ anchor(fingers.size===2)
+}
+frame.onpointermove=e=>{
+ if(!fingers.has(e.pointerId)||!gesture)return
+ fingers.set(e.pointerId,point(e))
+ const [a,b]=fingers.values(),g=gesture
+ if(b){
+  const x=(a.x+b.x)/2,y=(a.y+b.y)/2
+  scale=Math.min(5,Math.max(1,g.scale*Math.hypot(a.x-b.x,a.y-b.y)/g.d))
+  tx=x-(g.x-g.tx)*scale/g.scale
+  ty=y-(g.y-g.ty)*scale/g.scale
+ }else if(scale>1){
+  tx=g.tx+a.x-g.x;ty=g.ty+a.y-g.y
+ }
+ position()
+}
+function finish(e){
+ if(!fingers.delete(e.pointerId)||!gesture)return
+ const g=gesture,{x,y}=point(e),dx=x-g.x,dy=y-g.y
+ anchor(true)
+ if(e.type!=='pointerup'||g.multi)return
+ if(Math.hypot(dx,dy)<9){
+  const now=performance.now()
+  if(lastTap&&now-lastTap.time<340&&Math.hypot(x-lastTap.x,y-lastTap.y)<34){
+   zoomAt(scale>1?1:2.5,x,y);lastTap=null
+  }else lastTap={time:now,x,y}
+ }else if(scale===1&&Math.abs(dx)>42&&Math.abs(dx)>Math.abs(dy))show(index+(dx<0?1:-1))
+}
+frame.onpointerup=frame.onpointercancel=frame.onlostpointercapture=finish
+new ResizeObserver(position).observe(frame)
+enlarged.addEventListener('load',position)
 let index=0,timer,inView=false,held=false,enteredFullscreen=false
 function schedule(){
  clearTimeout(timer)
@@ -166,6 +260,7 @@ function slide(img,dir,auto){
  }
 }
 function show(i,auto=false){
+ homeZoom()
  const next=(i+sources.length)%sources.length
  if(next!==index)slide(viewer.open?enlarged:photo,i>index?1:-1,auto)
  index=next
@@ -201,7 +296,7 @@ if(sources.length>1){
 }else thumbs.hidden=true
 zoom.onclick=()=>{
  clearTimeout(timer)
- viewer.showModal()
+ viewer.showModal();homeZoom()
  document.documentElement.classList.add('photoOpen')
  if((innerWidth>=760||matchMedia('(pointer: coarse)').matches)&&document.fullscreenEnabled&&!document.fullscreenElement&&document.documentElement.requestFullscreen){
   document.documentElement.requestFullscreen().then(()=>{
@@ -212,6 +307,7 @@ zoom.onclick=()=>{
 }
 viewer.querySelector('.closePhoto').onclick=()=>viewer.close()
 viewer.onclose=()=>{
+ homeZoom()
  document.documentElement.classList.remove('photoOpen')
  if(enteredFullscreen&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})
  enteredFullscreen=false;held=false;schedule()
@@ -221,6 +317,7 @@ document.addEventListener('fullscreenchange',()=>{
 })
 for(const el of [stage,viewer]){
  let start
+ if(el===stage){
  el.ontouchstart=e=>{
   start=e.touches.length===1?e.touches[0]:null
   held=true;clearTimeout(timer)
@@ -235,6 +332,7 @@ for(const el of [stage,viewer]){
    show(index+(dx<0?1:-1))
   }
   start=null
+ }
  }
  el.onkeydown=e=>{
   if(['ArrowRight','ArrowLeft'].includes(e.key)){
@@ -259,21 +357,19 @@ const desc=document.createElement('div')
 desc.className='specs'
 const variants=buttons.map(b=>catalog.find(x=>x.sku===b.dataset.cart))
 const family=sku[0],design=p.name.replace(/^(Kids · |Velvet · |Anokhi )/,'')
-const introduction={
- D:design+' is a printed cotton sheet for a double bed. Pair it with a second print or repeat the same design to use the Double Bed offer.',
- A:'The '+design+' design is part of the Anokhi cotton collection. Both sizes are 108 inches long. Choose King for 18 extra inches of width.',
- K:'The '+design+' print comes in a 60 × 90 inch sheet for a child’s bed. Compare the sheet with your mattress, allowing extra fabric on each side for tucking in.',
- V:'The '+design+' velvet set coordinates the bed, pillows and blanket in one print. Choose Queen or King for your bed.'
-}[family]
+const introduction=p.description
 const category=$('.detail').previousElementSibling
 const facts=[
  p.cotton&&['Material',p.cotton],
  family==='V'&&['In the set','1 bedsheet, 2 pillow covers and 1 blanket cover'],
- ['Sizes',variants.map(v=>v.size+(v.dimensions?' · '+v.dimensions:'')).join(' / ')],
- family==='V'&&['Measurements','Contact us to check dimensions before ordering.'],
+ ...variants.map(v=>[v.size+' sheet',v.dimensions]),
+ family==='V'&&['Finish','Velvet has a raised pile. The shade can look lighter or darker as the pile changes direction.'],
+ p.cotton==='Cotton'&&['Fabric','Cotton is breathable and absorbs moisture.'],
+ ['Fit','Measure the width, length and depth of your mattress, including any topper. Allow extra fabric for tucking.'],
  family==='D'&&['Mix & match','1 for NPR 1,500 · 2 for NPR 2,500 · 3 for NPR 3,500']
 ].filter(Boolean)
 desc.innerHTML='<h2><span aria-hidden="true">ⓘ</span> Description</h2><p>'+introduction+'</p><ul>'+facts.map(([k,v])=>'<li><b>'+k+'</b> · '+v+'</li>').join('')+'</ul><p>Category <a class="categoryTag" href="'+category.href+'">'+category.textContent.replace('← ','')+'</a></p><p>SKU · '+variants.map(v=>v.sku).join(' / ')+'</p>'
+$('.detail article .printIntro')?.remove()
 $('.detail article').append(desc)
 const tabs=document.createElement('div')
 tabs.className='infoTabs'

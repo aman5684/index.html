@@ -73,3 +73,17 @@ dialog.viewer{position:fixed;inset:0;margin:0;padding:0;border:0;border-radius:0
 .viewer .imageArrow.forward{right:max(12px,env(safe-area-inset-right))}
 .viewer .imageCount{position:absolute;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));background:#071310bc;color:#fff;font:500 15px/1.2 "Segoe UI",sans-serif;padding:8px 16px;border-radius:30px;pointer-events:none}
 .viewer button:focus-visible{outline:3px solid #23cbb2;outline-offset:3px}
+.viewer .fullFrame{touch-action:none;cursor:zoom-in;user-select:none;-webkit-user-select:none}
+.viewer .fullFrame.magnified{cursor:grab}
+.viewer .fullFrame.magnified:active{cursor:grabbing}
+.viewer .fullFrame img{pointer-events:none;transform-origin:center;will-change:transform}
+.viewer .photoZoom{display:flex;position:absolute;z-index:4;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border-radius:30px;align-items:center;gap:2px;background:#091311e8;padding:4px;box-shadow:0 0 0 1px #ffffff70}
+.viewer .photoZoom button{position:static;display:grid;place-items:center;padding:0;width:48px;height:48px;color:white;background:transparent;font-size:26px;touch-action:manipulation}
+.viewer .photoZoom button:nth-child(2){font-size:16px;width:74px;border-radius:24px;font-weight:600}
+.viewer .photoZoom button:not(:disabled):hover{background:#ffffff30}
+.viewer .photoZoom button:disabled{opacity:.45;cursor:default}
+.viewer .imageCount{bottom:auto;top:max(16px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));transform:none}
+.sheetChart{margin:18px 0;line-height:1.5;font-size:16px}
+.sheetChart dt{font-weight:600;color:#155d55;margin-top:12px}
+.sheetChart dd{margin:0}
+.detail .choice>div:first-child,.specs li{overflow-wrap:anywhere}

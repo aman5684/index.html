@@ -1,6 +1,6 @@
 (()=>{
 const el=id=>document.getElementById(id),panel=el('drawer'),inside=el('inside'),box=el('checkout'),form=el('pickup')
-const sizes=[...document.querySelectorAll('.size')]
+const sizes=[...document.querySelectorAll('.beds a')].map(a=>({id:a.hash.slice(1),dataset:{size:a.textContent.trim()}}))
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const money=n=>'NPR '+n.toLocaleString('en-IN')
 const wa=t=>'https://wa.me/9779801148204?text='+encodeURIComponent('Hello Cotton Bazar Nepal, '+t)
@@ -82,7 +82,7 @@ function filter(size=''){
  document.querySelectorAll('#products .tabs a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+(size||'products').toLowerCase()))
  active=size
  if(size==='Double')el('facets').querySelector('input[name=Category][value="0"]').checked=true
- sizes.forEach(s=>s.hidden=s.dataset.size!==size)
+
  document.querySelectorAll('.beds a').forEach(a=>a.toggleAttribute('aria-current',a.textContent===size))
  for(const id of ['keyword','fabric','sorting'])el(id).value=''
  tiles()
