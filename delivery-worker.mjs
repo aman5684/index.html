@@ -9,18 +9,31 @@ const clean=(s,min,max)=>typeof s==='string'&&s.trim().length>=min&&s.length<=ma
 const validKey=k=>typeof k==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(k)
 export default {
  async fetch(req,env){
+  const origin=req.headers.get('origin'),store='https://www.cottonbazar.com.np'
+  const remote=new URL(req.url).origin===env.API_ORIGIN
+  if(!remote)return dispatch(req,env)
+  if(origin&&origin!==store)return fail('Unknown origin.',403)
+  const result=req.method==='OPTIONS'?new Response(null,{status:204}):await dispatch(req,env)
+  const response=new Response(result.body,result)
+  response.headers.set('Access-Control-Allow-Origin',store)
+  response.headers.set('Access-Control-Allow-Methods','GET, POST, OPTIONS')
+  response.headers.set('Access-Control-Allow-Headers','Authorization, Content-Type')
+  response.headers.set('Vary','Origin')
+  return response
+ }
+}
+async function dispatch(req,env){
   try{
    const url=new URL(req.url)
    const local=['localhost','127.0.0.1'].includes(url.hostname)
-   if(!local&&url.origin!=='https://www.cottonbazar.com.np')return fail('Unknown store.',403)
+   if(!local&&url.origin!==env.API_ORIGIN&&url.origin!=='https://www.cottonbazar.com.np')return fail('Unknown store.',403)
    if(!env.ADMIN_KEY_HASH||!/^[0-9a-f]{64}$/.test(env.ADMIN_KEY_HASH))return fail('Ordering is temporarily unavailable.',503)
-   if(req.method==='POST'&&(req.headers.get('origin')!==url.origin||req.headers.get('content-type')!=='application/json'))return fail('Use the store checkout.',403)
+   if(req.method==='POST'&&(req.headers.get('origin')!==(local?url.origin:'https://www.cottonbazar.com.np')||req.headers.get('content-type')!=='application/json'))return fail('Use the store checkout.',403)
    if(!['GET','POST'].includes(req.method))return fail('Unknown request.',405)
    if(req.method==='POST'&&(!req.headers.has('content-length')||Number(req.headers.get('content-length'))>16000))return fail('Order is too large.',413)
    return await env.ORDERS.getByName('cotton-bazar-v1').fetch(req)
   }catch{return fail('Could not confirm the request. Please retry.',503)}
  }
-}
 export class OrderBook extends DurableObject{
  constructor(ctx,env){
   super(ctx,env)
@@ -38,7 +51,8 @@ export class OrderBook extends DurableObject{
  async fetch(req){
   const url=new URL(req.url),path=url.pathname.slice(5),post=req.method==='POST'
   const secure=url.protocol==='https:',cookie=secure?'__Host-cbAdmin':'cbAdmin'
-  const token=(req.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(cookie+'='))?.slice(cookie.length+1)||''
+  const remote=url.origin===this.env.API_ORIGIN
+  const token=remote?(req.headers.get('Authorization')||'').replace(/^Bearer /,''):(req.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(cookie+'='))?.slice(cookie.length+1)||''
   const session=await digest(token)
   const headers=(v,t)=>({'Set-Cookie':cookie+'='+v+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+t+(secure?'; Secure':'')})
   const ip=req.headers.get('CF-Connecting-IP')||'local'
@@ -59,6 +73,7 @@ export class OrderBook extends DurableObject{
    const secret=crypto.randomUUID()+crypto.randomUUID(),hash=await digest(secret)
    this.sql.exec('DELETE FROM sessions WHERE expires<=? OR hash=?',Date.now(),session)
    this.sql.exec('INSERT INTO sessions VALUES(?,?,?)',hash,Date.now()+3600000,key)
+   if(remote)return json({ok:true,session:secret})
    return json({ok:true},200,headers(secret,3600))
   }
   if(path==='logout'&&post){

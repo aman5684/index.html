@@ -1,11 +1,29 @@
 {
- "name":"cotton-bazar-orders",
- "main":"delivery-worker.mjs",
- "compatibility_date":"2026-12-01",
- "workers_dev":false,
- "preview_urls":false,
- "routes":[{"pattern":"www.cottonbazar.com.np/api/*","zone_name":"cottonbazar.com.np"}],
- "durable_objects":{"bindings":[{"name":"ORDERS","class_name":"OrderBook"}]},
- "migrations":[{"tag":"v1","new_sqlite_classes":["OrderBook"]}],
- "observability":{"enabled":false}
+  "name": "cotton-bazar-orders",
+  "main": "delivery-worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ORDERS",
+        "class_name": "OrderBook"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "OrderBook"
+      ]
+    }
+  ],
+  "observability": {
+    "enabled": false
+  },
+  "vars": {
+    "API_ORIGIN": "https://cotton-bazar-orders.amanyadav45556.workers.dev"
+  }
 }

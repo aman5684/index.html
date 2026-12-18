@@ -53,7 +53,7 @@ function page(file,title,desc,img,schema,body){
 ${meta(title,desc,file,img)}
 <link rel="icon" href="cotton-icon.svg"><link rel="stylesheet" href="collections.css"><link rel="stylesheet" href="boutique.css"><link rel="stylesheet" href="deals.css">${json(schema)}</head>
 <body class="subpage">${header}
-<main>${body}</main>${footer}<script src="catalog.js"></script><script src="bundle.js"></script><script src="cart.js?v=delivery1"></script><script src="boutique.js?v=bundle1"></script></body></html>`)
+<main>${body}</main>${footer}<script src="catalog.js"></script><script src="bundle.js"></script><script src="cart.js?v=delivery2"></script><script src="boutique.js?v=bundle1"></script></body></html>`)
 }
 const cards=prints=>'<div class="cards">'+prints.map(g=>`<a href="${g.file}" data-print="${g.id}"><img loading="lazy" src="${g.photos[0]}" alt="${esc(g.title)}"><strong>${esc(g.name)}</strong><span>${priceText(g)}</span></a>`).join('')+'</div>'
 for(const c of cats){

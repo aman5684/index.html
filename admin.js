@@ -27,10 +27,16 @@ function sample(){
   }
  }
 }
+const service=(['www.cottonbazar.com.np','cottonbazar.com.np'].includes(location.hostname)?'https://cotton-bazar-orders.amanyadav45556.workers.dev':'')
+let session=''
 async function api(path,payload){
- const res=await fetch('/api/'+path,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{})
+ const headers=session?{Authorization:'Bearer '+session}:{}
+ if(payload)headers['Content-Type']='application/json'
+ const res=await fetch(service+'/api/'+path,{headers,method:payload?'POST':'GET',body:payload?JSON.stringify(payload):undefined,cache:'no-store',redirect:'error'})
  if(!res.headers.get('content-type')?.includes('application/json'))throw Error('The private order service is unavailable. Please try again later.')
  const result=await res.json()
+ if(service&&res.ok&&path==='login')session=result.session
+ if(service&&(path==='logout'||res.status===401))session=''
  if(!res.ok){
   if(path!=='login'&&[401,403].includes(res.status)){orders=[];products=[];dialog.close();$('page').replaceChildren();$('body').replaceChildren();locked=true}
   throw Error(result.error||'Request failed')
@@ -63,7 +69,7 @@ function warn(e){
   $('adminLogin').onsubmit=async ev=>{
    ev.preventDefault()
    const login=ev.currentTarget
-   try{await api('login',Object.fromEntries(new FormData(login)));location.reload()}
+   try{await api('login',Object.fromEntries(new FormData(login)));if(!service)return location.reload();locked=false;login.reset();$('note').textContent='';await refresh()}
    catch(err){login.reset();$('note').textContent=err.message}
   }
  }else $(dialog.open?'error':'note').textContent=e.message

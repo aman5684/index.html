@@ -3,7 +3,7 @@ const products=new Map(window.cottonCatalogue.map(p=>[p.sku,p]))
 const key='cotton-cart-v2',money=n=>'NPR '+n.toLocaleString('en-IN')
 const escape=t=>String(t).replace(/[<>&"']/g,c=>'&#'+c.charCodeAt(0)+';')
 let enabled=false
-fetch('/api/delivery',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
+fetch((['www.cottonbazar.com.np','cottonbazar.com.np'].includes(location.hostname)?'https://cotton-bazar-orders.amanyadav45556.workers.dev':'')+'/api/delivery',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
  enabled=d?.delivery===true
  if(enabled&&modal.open)render()
 }).catch(()=>{})

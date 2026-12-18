@@ -41,7 +41,7 @@ row('Delivery','To be confirmed');row('Items total',money(total),'grand')
 let busy=false
 async function ready(){
  try{
- const r=await fetch('/api/delivery',{cache:'no-store'})
+ const r=await fetch((['www.cottonbazar.com.np','cottonbazar.com.np'].includes(location.hostname)?'https://cotton-bazar-orders.amanyadav45556.workers.dev':'')+'/api/delivery',{cache:'no-store'})
  if(!r.ok||!(await r.json()).delivery)throw Error()
  $('place').disabled=false
  }catch{note('Direct ordering unavailable','Please try again later or use WhatsApp from your cart.')}
@@ -56,7 +56,7 @@ form.onsubmit=async e=>{
  if(localStorage.getItem(cartKey)!==cart)return note('Your cart changed','Please check the items and try again.')
  busy=true;$('error').textContent='';$('place').disabled=true;$('place').textContent='Placing order…'
  try{
- const r=await fetch('/api/delivery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...values,phone,total,key:orderKey,lines:lines.map(({sku,qty,price})=>({sku,qty,price}))}),signal:AbortSignal.timeout(20000)})
+ const r=await fetch((['www.cottonbazar.com.np','cottonbazar.com.np'].includes(location.hostname)?'https://cotton-bazar-orders.amanyadav45556.workers.dev':'')+'/api/delivery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...values,phone,total,key:orderKey,lines:lines.map(({sku,qty,price})=>({sku,qty,price}))}),signal:AbortSignal.timeout(20000)})
  const result=await r.json()
  if(!r.ok){$('error').textContent=result.error||'Please review the details.';return}
  if(!result.id||result.total!==total)throw Error()
