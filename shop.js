@@ -16,7 +16,7 @@ const catalogOnly=ownScript.hasAttribute('data-catalog-only')
 if(!catalogOnly)el('orders').onclick=()=>window.openAccount()
 const heart=el('saved').querySelector('svg').outerHTML
 function saveButton(p){return '<button class="save" aria-label="Save '+esc(p.name)+'" aria-pressed="'+saved.has(p.id)+'" data-save="'+esc(p.id)+'">'+heart+'</button>'}
-function info(p){return [p.size,p.cotton,p.dimensions,p.price?money(p.price):'Ask for price',p.pending?'':p.stock===0?'Sold out':''].filter(Boolean).map(esc).join(' · ')}
+function info(p){return [p.size,p.cotton,p.dimensions].filter(Boolean).map(esc).join(' · ')+' · '+(p.price?priceHTML(p):'Ask for price')+(!p.pending&&!p.stock?' · Sold out':'')}
 function actions(p){
  if(p.pending)return '<div class="buy"><button data-detail="'+esc(p.id)+'">Quick view</button><button data-inquire="'+esc(p.id)+'">' + (catalogOnly?'Add to cart':'Add to enquiry') + '</button></div>'
  if(p.stock===0)return '<a class="under" href="'+wa('when will '+p.name+' '+p.size+' be available?')+'">Ask about restocking ↗</a>'
@@ -48,7 +48,7 @@ if(s)list.sort((a,b)=>!a.price?Number(!!b.price):!b.price?-1:(a.price-b.price)*(
  function card(p){
   const pair=pairs.get(p.sku?.slice(0,3))
   const choices=pair?.length===2&&pair.includes(p)
-  const description=choices?pair.map(v=>esc(v.size)+' '+money(v.price)).join(' · '):info(p)
+  const description=choices?pair.map(v=>esc(v.size)+' '+priceHTML(v)).join(' · '):info(p)
   const controls=choices?'<div class="buy">'+pair.map(v=>'<button data-detail="'+esc(v.id)+'">'+esc(v.size)+'</button>').join('')+'</div>':actions(p)
   return '<article class="tile"><button class="photo" data-detail="'+esc(p.id)+'"><img loading="lazy" src="'+esc(p.photo)+'" alt="'+esc(p.name)+'"><span>View details</span></button>'+saveButton(p)+'<h3>'+esc(p.name)+'</h3><p>'+description+'</p>'+controls+'</article>'
  }
@@ -127,8 +127,8 @@ function detail(p){
  const photos=[p.photo,...(p.gallery||[]),p.extra].filter(Boolean)
  const variants=items.filter(v=>v.name===p.name&&v.sku.split('-')[0]===p.sku.split('-')[0])
  const choices=variants.length>1?'<div class="variants">'+variants.map(v=>'<button data-detail="'+esc(v.id)+'" aria-pressed="'+(v.id===p.id)+'">'+esc(v.size)+'</button>').join('')+'</div>':''
- drawer(p.name,'<img src="'+esc(p.photo)+'" alt="'+esc(p.name)+'">'+(photos.length>1?'<button class="under" id="angle">Next photo · 1 / '+photos.length+'</button>':'')+choices+'<div class="row"><b>'+esc(p.size)+' · '+(p.price?money(p.price):'Ask for price')+'</b>'+saveButton(p)+'</div><p>'+esc([p.dimensions,p.cotton,p.sku].filter(Boolean).join(' · '))+'</p>'+(p.pending?'<p>Contact us to confirm availability.</p><div class="buy"><button data-inquire="'+esc(p.id)+'">' + (catalogOnly?'Add to cart':'Add to enquiry') + '</button><a href="'+wa('please confirm price and availability for '+p.name+' '+p.sku)+'">WhatsApp ↗</a></div>':p.stock?'<button class="btn" data-add="'+esc(p.id)+'">Add to bag</button>':actions(p))+'<button class="under" id="guideLink">Size guide</button>')
- if(p.size==='Double'&&p.price===1500)inside.querySelector('.row').insertAdjacentHTML('afterend',el('doublePromo').innerHTML)
+ drawer(p.name,'<img src="'+esc(p.photo)+'" alt="'+esc(p.name)+'">'+(photos.length>1?'<button class="under" id="angle">Next photo · 1 / '+photos.length+'</button>':'')+choices+'<div class="row"><b>'+esc(p.size)+' · '+(p.price?priceHTML(p,1,true):'Ask for price')+'</b>'+saveButton(p)+'</div><p>'+esc([p.dimensions,p.cotton,p.sku].filter(Boolean).join(' · '))+'</p>'+(p.pending?'<p>Contact us to confirm availability.</p><div class="buy"><button data-inquire="'+esc(p.id)+'">' + (catalogOnly?'Add to cart':'Add to enquiry') + '</button><a href="'+wa('please confirm price and availability for '+p.name+' '+p.sku)+'">WhatsApp ↗</a></div>':p.stock?'<button class="btn" data-add="'+esc(p.id)+'">Add to bag</button>':actions(p))+'<button class="under" id="guideLink">Size guide</button>')
+ if(p.size==='Double'&&p.price===1500&&!p.originalPrice)inside.querySelector('.row').insertAdjacentHTML('afterend',el('doublePromo').innerHTML)
  let index=0
  if(photos.length>1)el('angle').onclick=()=>{index=(index+1)%photos.length;inside.querySelector('img').src=photos[index];el('angle').textContent='Next photo · '+(index+1)+' / '+photos.length}
  if(catalogOnly&&p.page){

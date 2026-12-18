@@ -31,13 +31,13 @@ try{
  orderKey=existing?.cart===attempt?existing.key:crypto.randomUUID()
  localStorage.setItem('cb-delivery-attempt',JSON.stringify({cart:attempt,key:orderKey}))
 }catch{return note('Cart unavailable','Allow storage on this device and reopen your cart.')}
-const {total:beforePromo,saved,quote,count,bundle}=doubleBundle(lines)
+const {total:beforePromo,saved,saleSavings,promoBase,quote,count,bundle}=doubleBundle(lines)
 if(quote)return note('Request a quote','For four or more Double Bed sheets, use the WhatsApp quote button in the cart.')
 if(lines.length>60)return note('Large order','Please contact us on WhatsApp through your cart for orders over 60 designs.')
 for(const p of lines){
  const item=document.createElement('div'),pic=new Image(),info=document.createElement('div'),name=document.createElement('strong'),amount=document.createElement('span')
  item.className='item';pic.src=p.photo;pic.alt='';name.textContent=p.name
- info.append(name,p.size+' × '+p.qty);amount.textContent=money(p.price*p.qty)
+ info.append(name,p.size+' × '+p.qty);amount.innerHTML=priceHTML(p,p.qty)
  item.append(pic,info,amount);$('items').append(item)
 }
 function row(label,value,cls=''){
@@ -47,7 +47,8 @@ function row(label,value,cls=''){
 let total=beforePromo,code='',discount=0
 function totals(){
  $('totals').replaceChildren()
- row('Subtotal',money(beforePromo+saved))
+ row('Subtotal',money(beforePromo+saved+saleSavings))
+ if(saleSavings)row('Product discounts','− '+money(saleSavings),'green')
  if(saved)row('Double Bed bundle','− '+money(saved),'green')
  if(discount)row('Promo · '+code,'− '+money(discount),'green')
  row('Delivery','Confirmed by phone')
@@ -55,7 +56,7 @@ function totals(){
  $('place').textContent='Place order · '+money(total)
 }
 totals()
-$('coupon').hidden=!!saved
+$('coupon').hidden=!!saved||!promoBase
 $('couponCode').value=sessionStorage.getItem('cb-promo')||''
 $('applyCode').onclick=async()=>{
  if(busy)return
@@ -70,12 +71,21 @@ $('applyCode').onclick=async()=>{
   const r=await fetch(base+'/api/promo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:candidate})})
   const p=await r.json()
   if(!r.ok)throw Error(p.error)
-  code=candidate;discount=Math.floor(beforePromo*p.percent/100);total=beforePromo-discount
-  $('couponCode').disabled=true;$('applyCode').textContent='Remove';$('couponStatus').textContent=p.percent+'% off applied';totals()
+  code=candidate;discount=Math.floor(promoBase*p.percent/100);total=beforePromo-discount
+  $('couponCode').disabled=true;$('applyCode').textContent='Remove';$('couponStatus').textContent=p.percent+'% off regular-price items';totals()
  }catch(e){$('couponStatus').textContent=e.message}
  finally{$('applyCode').disabled=false;$('place').disabled=!token}
 }
 let busy=false
+function expired(){
+ if(!lines.some(window.saleExpired))return false
+ $('error').textContent='An offer ended. Refresh checkout to review the updated total before ordering.'
+ $('place').disabled=true
+ return true
+}
+if(saleSavings){
+ const timer=setInterval(()=>{if(!busy&&expired())clearInterval(timer)},15000)
+}
 const base=['www.cottonbazar.com.np','cottonbazar.com.np'].includes(location.hostname)?'https://cotton-bazar-orders.amanyadav45556.workers.dev':''
 const sessionKey='cb-shopper',login=$('customerLogin')
 let register=false,token=sessionStorage.getItem(sessionKey)||''
@@ -89,7 +99,7 @@ function signed(user){
  $('access').hidden=true;$('layout').hidden=$('identity').hidden=false
  $('signedAs').textContent='Signed in as '+user.username
  $('place').disabled=false
- if(!saved&&$('couponCode').value&&!code)$('applyCode').click()
+ if(!saved&&promoBase&&$('couponCode').value&&!code)$('applyCode').click()
 }
 async function customer(path,data){
  const r=await fetch(base+'/api/customer/'+path,{method:data?'POST':'GET',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:data?JSON.stringify(data):undefined})
@@ -126,7 +136,7 @@ async function ready(){
  try{signed(await customer('me'))}catch{gate('Please sign in again.')}
 }
 form.onsubmit=async e=>{
- e.preventDefault()
+ e.preventDefault();if(expired())return
  if(busy||!token||$('applyCode').disabled)return
  const values=Object.fromEntries(new FormData(form))
  const phone=values.phone.replace(/[\s-]/g,'').replace(/^\+?977(?=9\d{9}$)/,'')

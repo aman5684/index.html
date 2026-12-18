@@ -369,14 +369,14 @@ const facts=[
  family==='V'&&['Finish','Velvet has a raised pile. The shade can look lighter or darker as the pile changes direction.'],
  p.cotton==='Cotton'&&['Fabric','Cotton is breathable and absorbs moisture.'],
  ['Fit','Measure the width, length and depth of your mattress, including any topper. Allow extra fabric for tucking.'],
- p.size==='Double'&&p.price===1500&&['Mix & match','1 for NPR 1,500 · 2 for NPR 2,500 · 3 for NPR 3,500']
+ p.size==='Double'&&p.price===1500&&!p.originalPrice&&['Mix & match','1 for NPR 1,500 · 2 for NPR 2,500 · 3 for NPR 3,500']
 ].filter(Boolean)
 desc.innerHTML='<h2><span aria-hidden="true">ⓘ</span> Description</h2><p>'+introduction+'</p><ul>'+facts.map(([k,v])=>'<li><b>'+k+'</b> · '+v+'</li>').join('')+'</ul><p>Category <a class="categoryTag" href="'+category.href+'">'+category.textContent.replace('← ','')+'</a></p><p>SKU · '+variants.map(v=>v.sku).join(' / ')+'</p>'
 $('.detail article .printIntro')?.remove()
 $('.detail article').append(desc)
 const tabs=document.createElement('div')
 tabs.className='infoTabs'
-tabs.innerHTML='<div role="tablist" aria-label="Product information"><button role="tab" id="detailsTab" aria-controls="designDetails">Details</button><button role="tab" id="reviewsTab" aria-controls="reviews">Reviews</button></div><div id="designDetails" role="tabpanel" aria-labelledby="detailsTab"><h2>'+p.name+'</h2>'+variants.map(v=>'<div class="variantRow"><b>'+v.size+'</b><span>'+(v.dimensions||'Confirm dimensions with us')+'</span><strong>NPR '+v.price.toLocaleString('en-IN')+'</strong></div>').join('')+'<p>Pay cash on delivery. We’ll call to confirm availability and the delivery fee before dispatch.</p><a href="/#guide">Size guide ↗</a></div>'
+tabs.innerHTML='<div role="tablist" aria-label="Product information"><button role="tab" id="detailsTab" aria-controls="designDetails">Details</button><button role="tab" id="reviewsTab" aria-controls="reviews">Reviews</button></div><div id="designDetails" role="tabpanel" aria-labelledby="detailsTab"><h2>'+p.name+'</h2>'+variants.map(v=>'<div class="variantRow"><b>'+v.size+'</b><span>'+(v.dimensions||'Confirm dimensions with us')+'</span><strong>'+priceHTML(v)+'</strong></div>').join('')+'<p>Pay cash on delivery. We’ll call to confirm availability and the delivery fee before dispatch.</p><a href="/#guide">Size guide ↗</a></div>'
 $('.detail').after(tabs)
 const reviews=document.createElement('div')
 reviews.className='cbReviews'

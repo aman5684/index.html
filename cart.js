@@ -49,28 +49,29 @@ function change(sku,q){
 }
 function render(){
  const full=lines(),all=full.filter(p=>!excluded.has(p.sku)),n=all.reduce((s,p)=>s+p.qty,0),deal=doubleBundle(all)
- const {quote,bundle,other,saved,count:qty,total}=deal
+ const {quote,bundle,other,saleSavings,promoBase,count:qty,total}=deal
+ const saved=deal.saved+saleSavings
  const message=['Hello Cotton Bazar Nepal, '+(quote?'please quote my Double Bed order and confirm availability.':'please confirm availability for my order.'),...all.map(p=>p.qty+' × '+p.name+' · '+p.size+' ('+p.sku+')')]
  if(qty)message.push('Double Bed × '+qty+' — '+(quote?'Please quote':money(bundle)))
  if(other)message.push('Other items — '+money(other))
  if(!quote)message.push('Total — '+money(total))
  const list=full.map(p=>{
  const id=escape(p.sku),name=escape(p.name)
- return `<article class="cartItem" style="position:relative;padding-left:27px"><input type="checkbox" data-pick="${id}" aria-label="Select ${name} ${p.size}" ${excluded.has(p.sku)?'':'checked'} style="position:absolute;left:0;top:30%;width:18px;height:18px;accent-color:#087568"><img src="${escape(p.photo)}" alt=""><div><strong>${name}</strong><div>${p.size} · ${p.size==='Double'&&p.price===1500?'Bundle pricing':money(p.price*p.qty)}</div>
+ return `<article class="cartItem" style="position:relative;padding-left:27px"><input type="checkbox" data-pick="${id}" aria-label="Select ${name} ${p.size}" ${excluded.has(p.sku)?'':'checked'} style="position:absolute;left:0;top:30%;width:18px;height:18px;accent-color:#087568"><img src="${escape(p.photo)}" alt=""><div><strong>${name}</strong><div>${p.size} · ${p.size==='Double'&&p.price===1500&&!p.originalPrice?'Bundle pricing':priceHTML(p,p.qty)}</div>
  <div class="adjust"><button aria-label="Decrease ${name}" data-dec="${id}">−</button><b>${p.qty}</b><button aria-label="Increase ${name}" data-inc="${id}" ${p.qty>=99?'disabled':''}>+</button><button class="remove" data-trash="${id}" aria-label="Remove ${name}">Remove</button></div></div></article>`
  }).join('')
- const hint=qty===1?'Add one more Double Bed sheet to save NPR 500.':qty===2?'Add one more for NPR 1,000 and save NPR 1,000 in total.':qty===3?'Three-sheet offer applied.':quote?'Four or more Double Bed sheets need a custom quote.':''
+ const hint=quote?'Four or more Double Bed sheets require a quote.':qty===1?'Add one more regular-price Double Bed sheet to save NPR 500.':qty===2?'Add one more for NPR 1,000 and save NPR 1,000 in total.':qty===3?'Three-sheet offer applied.':quote?'Four or more Double Bed sheets need a custom quote.':''
  const summary=`${qty?`<div class="cartRow"><span>Double Bed × ${qty}</span><b>${quote?'Request quote':money(bundle)}</b></div>`:''}
- ${other?`<div class="cartRow"><span>Other items</span><b>${money(other)}</b></div>`:''}
+ ${other?`<div class="cartRow"><span>${qty?"Other items":"Items"}</span><b>${money(other)}</b></div>`:''}
  ${saved?`<div class="cartRow saving"><span>You save</span><b>${money(saved)}</b></div>`:''}
  <div class="cartRow"><span>Delivery</span><span>Confirmed by phone</span></div><div class="cartRow grand"><span>${quote?'Order total':'Total'}</span><b>${quote?'Ask on WhatsApp':money(total)}</b></div>`
  const pos=modal.querySelector('.cartScroll')?.scrollTop||0
  modal.innerHTML=`<div class="cartTop"><h2 id="cartHeading">Your cart (${full.reduce((s,p)=>s+p.qty,0)})</h2><button data-close aria-label="Close cart">×</button></div>
  <div class="cartScroll">${full.length?`<label style="display:flex;gap:10px;align-items:center;padding:10px 0"><input type="checkbox" data-every style="width:18px;accent-color:#087568" ${all.length===full.length?"checked":""}>Select all · ${n} selected</label>`:""}${undo?'<button class="undo" data-undo>Item removed · Undo</button>':''}
- ${qty?`<div class="reward"><b>Double Bed offer</b><div class="meter">${[1,2,3].map(v=>'<i class="'+(v<=qty?'lit':'')+'"></i>').join('')}</div>${hint}
+ ${qty?`<div class="reward"><b>Regular-price Double Bed offer</b><div class="meter">${[1,2,3].map(v=>'<i class="'+(v<=qty?'lit':'')+'"></i>').join('')}</div>${hint}
  ${qty<3?'<button data-browse>Choose another print →</button>':''}</div>`:''}
- ${list||'<div class="empty"><h3>Your cart is empty</h3><p>Mix any Double Bed prints for the bundle price.</p><button data-browse>Browse Double Bed →</button></div>'}</div>
- <div class="cartFoot">${sessionStorage.getItem("cb-shopper")?'<button data-signout>Sign out of customer account</button>':''}${n?`<div aria-live="polite">${summary}</div>${!quote&&!saved?`<details style="margin:6px 0"><summary>Have a promo code?</summary><input maxlength="24" id="basketPromo" placeholder="Apply at checkout" style="width:100%;padding:9px;font:inherit"></details>`:""}${enabled&&!quote?'<a class="sendOrder" href="/checkout.html">' + (sessionStorage.getItem('cb-shopper')?'Checkout ('+n+') →':'Sign in to checkout ('+n+') →') + '</a>':''}<a class="sendOrder" target="_blank" rel="noopener" href="https://wa.me/9779801148204?text=${encodeURIComponent(message.join('\n'))}">${quote?'Request a quote':'Confirm availability'} on WhatsApp ↗</a>`:''}
+ ${list||'<div class="empty"><h3>Your cart is empty</h3><p>Mix regular-price Double Bed prints for the bundle price.</p><button data-browse>Browse Double Bed →</button></div>'}</div>
+ <div class="cartFoot">${sessionStorage.getItem("cb-shopper")?'<button data-signout>Sign out of customer account</button>':''}${n?`<div aria-live="polite">${summary}</div>${!quote&&!deal.saved&&promoBase?`<details style="margin:6px 0"><summary>Have a promo code?</summary><input maxlength="24" id="basketPromo" placeholder="Apply at checkout" style="width:100%;padding:9px;font:inherit"></details>`:""}${enabled&&!quote?'<a class="sendOrder" href="/checkout.html">' + (sessionStorage.getItem('cb-shopper')?'Checkout ('+n+') →':'Sign in to checkout ('+n+') →') + '</a>':''}<a class="sendOrder" target="_blank" rel="noopener" href="https://wa.me/9779801148204?text=${encodeURIComponent(message.join('\n'))}">${quote?'Request a quote':'Confirm availability'} on WhatsApp ↗</a>`:''}
  <button data-close>Continue shopping</button></div>`
  const field=modal.querySelector('#basketPromo')
  if(field)field.value=sessionStorage.getItem('cb-promo')||''
@@ -132,4 +133,5 @@ window.addEventListener('pageshow',()=>{read();count()})
 window.storeCart={add,open,count}
 read();count()
 })()
+
 

@@ -85,3 +85,10 @@ dialog .row:last-child{margin-top:20px}
 .listingActions button{white-space:normal;font-size:13px;padding:10px}
 .listingActions [data-listing=feature],.listingActions [data-listing=unfeature]{flex:1 0 100%;background:#e7f5f1;color:#075549}
 [data-listing=delete],#confirmDelete{color:#9a2e28;background:#fff3f1}
+
+#discountForm label{display:block;margin:18px 0 8px;font-weight:600}
+#discountForm input{display:block;width:100%;box-sizing:border-box;min-width:0;font:inherit;padding:12px;margin-top:6px}
+#discountForm output{color:#067668;font-weight:bold}
+#discountForm small{display:block;line-height:1.5;color:#516c69}
+#clearDiscount{color:#942f26}
+.listingActions [data-listing=discount]{background:#e6f3ef;color:#065e51}

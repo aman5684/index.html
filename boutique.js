@@ -78,7 +78,7 @@ if(collection){
   group.forEach(a=>{
    const items=collection.filter(p=>p.sku.split('-')[0]===a.dataset.print&&window.matchesFacets(p)&&p.price>=Number($('minPrice').value)&&p.price<=Number($('maxPrice').value||Infinity))
    a.hidden=!items.length
-   if(items.length){a.dataset.price=Math.min(...items.map(p=>p.price));found++;a.querySelector('span').textContent=items.map(p=>p.size+(!p.stock&&!p.pending?' sold out':' NPR '+p.price.toLocaleString('en-IN'))).join(' · ')}
+   if(items.length){a.dataset.price=Math.min(...items.map(p=>p.price));found++;a.querySelector('span').innerHTML=items.map(p=>p.size+(!p.stock&&!p.pending?' sold out':' '+priceHTML(p))).join(' · ')}
   })
   $('noPrints').hidden=!!found
   $('matchCount').textContent='Showing '+found+(found===1?' design':' designs')

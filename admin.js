@@ -116,11 +116,11 @@ function matches(o){return Object.values(o).filter(v=>typeof v==='string'&&!v.st
 function stock(p){if(p.pending)return '<span class="badge pending">Check stock</span>';return '<span class="badge '+(p.stock===0?'cancel':p.stock<=3?'pending':'')+'">'+(p.stock?p.stock+(p.stock<=3?' left · Low stock':' in stock'):'Out of stock')+'</span>'}
 function results(){
  if(view==='Orders')return orderTable(orders.filter(o=>matches(o)&&(!filter||o.status===filter)))
- const list=products.filter(p=>matches(p)&&(filter==="deleted"?p.state==="deleted":p.state!=="deleted"&&(!filter||filter===p.state||filter==="featured"&&p.featured||p.size===filter||filter==='pending'&&p.pending||filter==='low'&&!p.pending&&p.stock<=3)))
+ const list=products.filter(p=>matches(p)&&(filter==="deleted"?p.state==="deleted":p.state!=="deleted"&&(!filter||filter===p.state||filter==="sale"&&p.sale?.active||filter==="expired"&&p.sale&&!p.sale.active||filter==="featured"&&p.featured||p.size===filter||filter==='pending'&&p.pending||filter==='low'&&!p.pending&&p.stock<=3)))
  const edit=p=>p.state==='deleted'?listingControls(p):'<button data-edit="'+esc(p.sku)+'">'+(cloud&&view==='Inventory'?'Update stock':'Edit product')+'</button>'
  if(!list.length)return '<p>No matching products. Try another filter.</p>'
  if(view==='Inventory')return table(['Product','SKU','Size','Stock',''],list.map(p=>'<tr><td><div class="item"><img src="'+esc(p.photo)+'" alt="">'+esc(p.name)+'</div></td><td>'+esc(p.sku)+'</td><td>'+esc(p.size)+'</td><td>'+stock(p)+'</td><td>'+edit(p)+'</td></tr>'))
- return '<div class="cards">'+list.map(p=>'<div class="panel"><img src="'+esc(p.photo)+'" alt=""><h2>'+esc(p.name)+'</h2><p>'+esc(p.size)+' · '+esc(p.cotton)+'</p><b>'+(p.price?money(p.price):'Ask for price')+'</b><div class="row">'+stock(p)+edit(p)+'</div>'+(cloud&&p.state!=='deleted'?listingControls(p):'')+'</div>').join('')+'</div>'
+ return '<div class="cards">'+list.map(p=>'<div class="panel"><img src="'+esc(p.photo)+'" alt=""><h2>'+esc(p.name)+'</h2><p>'+esc(p.size)+' · '+esc(p.cotton)+'</p><b>'+adminPrice(p)+'</b><div class="row">'+stock(p)+edit(p)+'</div>'+(cloud&&p.state!=='deleted'?listingControls(p):'')+'</div>').join('')+'</div>'
 }
 function render(){
  if(cloud)alerts()
@@ -132,7 +132,7 @@ function render(){
   promo.onclick=async()=>{
    try{
     const current=await api('admin/promo')
-    modal('Store promo code','<form id="promoForm"><p>One active code at a time. Applies only to orders without a Double Bed bundle discount.</p><label>Code<input required id="promoName" pattern="[a-zA-Z0-9-]{3,24}" maxlength="24" value="'+esc(current.code||'')+'"></label><label>Discount (%)<input type="number" min="1" max="99" id="percent" required value="'+(current.percent||'')+'"></label><button class="primary">Activate code</button>'+(current.code?' <button type="button" id="disablePromo">Deactivate</button>':'')+'</form>')
+    modal('Store promo code','<form id="promoForm"><p>One active code at a time. Applies to regular-price items only, on orders without bundle savings.</p><label>Code<input required id="promoName" pattern="[a-zA-Z0-9-]{3,24}" maxlength="24" value="'+esc(current.code||'')+'"></label><label>Discount (%)<input type="number" min="1" max="99" id="percent" required value="'+(current.percent||'')+'"></label><button class="primary">Activate code</button>'+(current.code?' <button type="button" id="disablePromo">Deactivate</button>':'')+'</form>')
     async function update(data){
      try{await api('admin/promo',data);dialog.close();$('note').textContent=data.disable?'Promo disabled':'Promo code activated.'}catch(e){warn(e)}
     }
@@ -146,7 +146,7 @@ function render(){
  $('period').value=period;$('period').onchange=e=>{period=Number(e.target.value);render()}
  $('page').innerHTML=overview();return
  }
- const options=view==='Orders'?Object.entries(names):[...(cloud&&view==='Products'?[['visible','Visible'],['hidden','Hidden'],['featured','Featured offers'],['deleted','Trash']]:[]),['low','Low stock'],['pending','Check stock'],...sizes.map(s=>[s,s])]
+ const options=view==='Orders'?Object.entries(names):[...(cloud&&view==='Products'?[['visible','Visible'],['hidden','Hidden'],['featured','Featured offers'],['sale','On sale'],['expired','Expired discounts'],['deleted','Trash']]:[]),['low','Low stock'],['pending','Check stock'],...sizes.map(s=>[s,s])]
  $('page').innerHTML='<div class="row"><input id="query" type="search" aria-label="Search" placeholder="Search '+view.toLowerCase()+'"><select id="filter" aria-label="Filter"><option value="">All '+(view==='Orders'?'statuses':view==='Products'?'products':'sizes')+'</option>'+options.map(([k,s])=>'<option value="'+k+'">'+s+'</option>').join('')+'</select></div><div id="results" class="'+(view==='Products'?'':'panel')+'">'+results()+'</div>'
  $('query').value=query;$('filter').value=filter
  $('query').oninput=e=>{query=e.target.value;$('results').innerHTML=results()}
@@ -160,7 +160,7 @@ function orderDetails(id){
  const o=orders.find(v=>v.id===id)
  const extra=o.info||{}
  const shipping=[['City / district',extra.city],['Landmark',extra.landmark],['Email',extra.email],['Alternate phone',extra.alternate],['Note',extra.note],['Payment',extra.payment],['Promo',extra.code&&extra.code+' · − '+money(extra.discount)]].filter(v=>v[1]).map(([label,value])=>'<p><b>'+label+'</b> · '+esc(value)+'</p>').join('')
- modal('Order #'+id.slice(0,9),'<p>'+badge(o.status)+' · '+displayDate(o)+'</p><p>'+esc(o.id)+'</p><p><b>'+esc(o.customer)+'</b> · '+esc(o.phone)+'</p><p>'+(o.address?'Delivery address · ':'Pickup at ')+esc(o.store)+'</p>'+shipping+'<hr>'+o.lines.map(l=>'<p>'+l.qty+' × '+esc(l.name)+' · '+esc(l.size)+' · '+esc(l.sku)+' · '+money(l.price*l.qty)+'</p>').join('')+(o.savings?'<p>Double Bed discount − '+money(o.savings)+'</p>':'')+'<p><b>Items total '+money(o.total)+'</b></p>'+(o.status==='pending'?'<div class="row"><button data-status="cancel">Cancel order</button><button class="primary" data-status="complete">Mark completed</button></div>':''))
+ modal('Order #'+id.slice(0,9),'<p>'+badge(o.status)+' · '+displayDate(o)+'</p><p>'+esc(o.id)+'</p><p><b>'+esc(o.customer)+'</b> · '+esc(o.phone)+'</p><p>'+(o.address?'Delivery address · ':'Pickup at ')+esc(o.store)+'</p>'+shipping+'<hr>'+o.lines.map(l=>'<p>'+l.qty+' × '+esc(l.name)+' · '+esc(l.size)+' · '+esc(l.sku)+' · '+money(l.price*l.qty)+(l.originalPrice?' (offer, originally '+money(l.originalPrice*l.qty)+')':'')+'</p>').join('')+(o.savings?'<p>Double Bed discount − '+money(o.savings)+'</p>':'')+'<p><b>Items total '+money(o.total)+'</b></p>'+(o.status==='pending'?'<div class="row"><button data-status="cancel">Cancel order</button><button class="primary" data-status="complete">Mark completed</button></div>':''))
  for(const b of dialog.querySelectorAll('[data-status]'))b.onclick=()=>{
   const status=b.dataset.status
   $('body').innerHTML='<p>'+(status==='cancel'?(o.address?'Cancel this order and restore any reserved stock?':'Cancel this order and return its items to stock?'):(o.address?'Mark this delivery complete?':'Confirm payment and pickup for '+money(o.total)+'?'))+'</p><div class="row"><button id="back">Back</button><button id="confirm" class="primary">Confirm</button></div>'
@@ -276,7 +276,7 @@ function productEditor(sku){
  ${number('Width (inches)','width',dims[0],1000,1,.01)}${number('Length (inches)','length',dims[1],1000,1,.01)}
  </div><output id="metric"></output>
  <div class="fields">${number('Price (NPR)','price',p.price,10000000)}${number('Available stock','stock',p.pending?'':p.stock,999999,0)}</div>
- <small>Zero stock marks this size sold out. Only Double sheets priced at NPR 1,500 qualify for the bundle.</small>
+ <small>Changing the regular price removes a saved discount. Zero stock marks this size sold out. Only Double sheets priced at NPR 1,500 qualify for the bundle.</small>
  <label>Description<textarea rows="5" name="description" maxlength="1600" required>${esc(p.description)}</textarea></label>
  <label>Photos · up to 6<input id="images" type="file" multiple accept="image/jpeg,image/png,image/webp"></label>
  <small>JPG, PNG or WebP · 12 MB per file. Photos are compressed before upload.</small>
@@ -338,11 +338,12 @@ function listingControls(p){
  const hidden=p.state==='hidden'
  return '<div class="listingActions"><strong>'+(hidden?'Hidden from store':p.featured?(!p.pending&&!p.stock?'Featured · paused until restocked':'★ Featured offer'):'Visible in store')+'</strong>'+
  (hidden?button('show','Show in store'):button(p.featured?'unfeature':'feature',p.featured?'Remove from featured offers':'Add to featured offers')+button('hide','Hide'))+
- button('delete','Delete')+'</div>'
+ button('discount',p.sale?'Edit discount':'Set discount')+button('delete','Delete')+'</div>'
 }
 function changeListing(b){
  const {sku,listing:action}=b.dataset,p=products.find(v=>v.sku===sku)
  if(!p)return
+ if(action==='discount')return discountEditor(p)
  const label=p.name+' · '+p.size
  async function save(btn){
   btn.disabled=true
@@ -350,7 +351,7 @@ function changeListing(b){
    await api('admin/listing',{sku,action,serial:p.serial,version:p.version})
    if(dialog.open&&action==='delete')dialog.close()
    await refresh()
-   $('note').textContent=label+' — '+({show:'visible in store',hide:'hidden from store and removed from offers',feature:!p.pending&&!p.stock?'featured offer paused until restocked':'added to featured offers at '+money(p.price),unfeature:'removed from featured offers',delete:'moved to Trash',restore:'restored to Hidden. Choose Show in store to publish.'})[action]
+   $('note').textContent=label+' — '+({show:'visible in store',hide:'hidden from store and removed from offers',feature:!p.pending&&!p.stock?'featured offer paused until restocked':'added to featured offers at '+money(p.sale?.active?p.sale.price:p.price),unfeature:'removed from featured offers',delete:'moved to Trash',restore:'restored to Hidden. Choose Show in store to publish.'})[action]
   }catch(e){warn(e)}finally{btn.disabled=false}
  }
  if(action!=='delete')return save(b)
@@ -359,3 +360,42 @@ function changeListing(b){
  $('confirmDelete').onclick=e=>save(e.currentTarget)
 }
 
+
+function discountEditor(p){
+ const today=new Date(Date.now()+20700000).toISOString().slice(0,10)
+ modal(p.sale?'Edit discount':'Set discount',`<form id="discountForm">
+ <p><b>${esc(p.name)} · ${esc(p.size)}</b><br>Regular price · ${money(p.price)}</p>
+ <label>Discounted price (NPR)<input id="salePrice" type="number" inputmode="numeric" required min="1" max="${p.price-1}" value="${p.sale?.price||''}"></label>
+ <output id="saleSummary"></output>
+ <label>Offer expiry date (Nepal time)<input type="date" id="saleUntil" required min="${today}" max="9999-12-31" value="${p.sale?.until||''}"></label>
+ <small>Starts when saved and runs through the selected date in Nepal. Changing the regular price ends this offer. Use Add to featured offers to promote it on the homepage.</small>
+ <div class="row">${p.sale?'<button type="button" id="clearDiscount">Remove discount</button>':''}<button class="primary">Save discount</button></div></form>`)
+ const input=$('salePrice'),form=$('discountForm')
+ function preview(){
+  const amount=p.price-input.valueAsNumber
+  $('saleSummary').textContent=input.validity.valid?money(amount)+' saved · '+salePercent(p.price,input.valueAsNumber)+' off':'Enter a price below '+money(p.price)
+ }
+ input.oninput=preview;preview()
+ async function save(remove){
+  const data={sku:p.sku,version:p.version,serial:p.serial,remove}
+  if(!remove){data.price=input.valueAsNumber;data.until=$('saleUntil').value}
+  form.querySelectorAll('button').forEach(b=>b.disabled=true)
+  try{
+   await api('admin/discount',data)
+   if(form.isConnected)dialog.close()
+   await refresh()
+   $('note').textContent=p.name+' · '+p.size+' — '+(remove?'discount removed':money(data.price)+' through '+data.until+' (Nepal time)')
+  }catch(e){warn(e)}finally{form.querySelectorAll('button').forEach(b=>b.disabled=false)}
+ }
+ form.onsubmit=e=>{e.preventDefault();save(false)}
+ if($('clearDiscount'))$('clearDiscount').onclick=()=>save(true)
+}
+function salePercent(regular,price){
+ const value=100*(regular-price)/regular
+ return value<0.1?'<0.1%':value>99.9?'>99.9%':Number(value.toFixed(1))+'%'
+}
+function adminPrice(p){
+ if(!p.sale)return p.price?money(p.price):'Ask for price'
+ const note=p.sale.active?'<del>'+money(p.price)+'</del> '+money(p.sale.price)+' · '+esc(salePercent(p.price,p.sale.price))+' off':money(p.price)
+ return note+'<small style="display:block;margin-top:5px">'+(p.sale.active?'Through ':'Offer expired ')+esc(p.sale.until)+' · Nepal time</small>'
+}

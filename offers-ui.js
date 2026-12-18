@@ -14,11 +14,11 @@ const slides=[...pinned,...defaults].filter(b=>!b.until||b.until>=date).map(b=>{
  const photo=b.photo||item.photo
  const sale=Number.isSafeInteger(b.offer)&&b.offer>0?b.offer:null
  const details=b.note||[item?.size,item?.dimensions].filter(Boolean).join(' · ')
- const multi=!b.pinned&&item?.size==='Double'&&item.price===1500&&!sale
+ const multi=!item?.originalPrice&&!b.pinned&&item?.size==='Double'&&item.price===1500&&!sale
  const label=sale?cash(sale):item?.price?cash(item.price):'Ask for price'
  const message='Hello Cotton Bazar Nepal, please confirm the price and availability of '+[b.title,b.sku,details,label].filter(Boolean).join(' · ')
  const link=sale||!item?'https://wa.me/9779801148204?text='+encodeURIComponent(message):item.page||'#'+(b.category||'products')
- return {...b,multi,item,details,photo,label,link,sale}
+ return {...b,title:item?.originalPrice?item.name+' · '+item.size:b.title,multi,item,details,photo,label,link,sale}
 }).filter(Boolean)
 if(!slides.length){stage.hidden=true;by('offers').hidden=true;return}
 let current=0
@@ -29,6 +29,7 @@ slides.forEach((s,i)=>{
  const img=new Image();img.src=s.photo;img.alt='';img.loading='lazy'
  a.append(img,make('strong',s.title),make('span',s.multi?'1 for 1,500 · 2 for 2,500 · 3 for 3,500':s.label))
  if(s.sale&&s.item?.price>s.sale)a.append(make('del',cash(s.item.price)))
+ if(s.item?.originalPrice)a.querySelector('span').innerHTML=priceHTML(s.item)
  rack.append(a)
 })
 function show(i){
@@ -41,17 +42,18 @@ function show(i){
  by('caption').textContent=s.details
  stage.classList.toggle('doubleDeal',s.multi)
  by('priceTag').textContent=s.label
+ if(s.item?.originalPrice)by('priceTag').innerHTML=priceHTML(s.item)
  if(s.multi){
   by('offerTag').textContent='Mix & match'
   by('caption').textContent='Choose any Double Bed prints · 90 × 100 in'
   by('priceTag').innerHTML=by('doublePromo').querySelector('.tiers').outerHTML+'<small>4 or more? Ask for a WhatsApp quote.</small>'
  }
  if(s.sale&&s.item?.price>s.sale)by('priceTag').append(make('del',cash(s.item.price)))
- by('offerTag').textContent=s.multi?'Mix & match offer':s.sale?'Special offer':'Cotton Bazar • Featured'
+ by('offerTag').textContent=s.multi?'Mix & match offer':s.sale||s.item?.originalPrice?'Special offer':'Cotton Bazar • Featured'
  const ask=s.link.startsWith('https://wa.me/')
  const cta=by('explore')
  cta.textContent=ask?'Enquire on WhatsApp ↗':'Shop '+s.title+' →'
- cta.href=ask?s.link:s.category?'#'+s.category:s.link
+ cta.href=s.item?.originalPrice?s.link:ask?s.link:s.category?'#'+s.category:s.link
  by('bannerLink').href=s.multi?'#double':s.link
  ;[...by('dots').children].forEach((n,j)=>n.setAttribute('aria-pressed',String(j===current)))
 }
@@ -63,3 +65,4 @@ stage.ontouchstart=e=>start=e.touches[0].clientX
 stage.ontouchend=e=>{const dx=e.changedTouches[0].clientX-start;if(Math.abs(dx)>55)show(current-Math.sign(dx))}
 for(const b of document.querySelectorAll('[data-step]'))b.onclick=()=>rack.scrollBy({left:Number(b.dataset.step)*(rack.firstChild.offsetWidth+14),behavior:'smooth'})
 })()
+
