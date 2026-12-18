@@ -30,7 +30,7 @@ async function dispatch(req,env){
    if(!env.ADMIN_KEY_HASH||!/^[0-9a-f]{64}$/.test(env.ADMIN_KEY_HASH))return fail('Ordering is temporarily unavailable.',503)
    if(req.method==='POST'&&(req.headers.get('origin')!==(local?url.origin:'https://www.cottonbazar.com.np')||req.headers.get('content-type')!=='application/json'))return fail('Use the store checkout.',403)
    if(!['GET','POST'].includes(req.method))return fail('Unknown request.',405)
-   if(req.method==='POST'&&(!req.headers.has('content-length')||Number(req.headers.get('content-length'))>16000))return fail('Order is too large.',413)
+   if(req.method==='POST'&&(!req.headers.has('content-length')||Number(req.headers.get('content-length'))>(url.pathname==="/api/admin/product"?5200000:16000)))return fail('Order is too large.',413)
    return await env.ORDERS.getByName('cotton-bazar-v1').fetch(req)
   }catch{return fail('Could not confirm the request. Please retry.',503)}
  }
@@ -38,14 +38,55 @@ export class OrderBook extends DurableObject{
  constructor(ctx,env){
   super(ctx,env)
   this.sql=ctx.storage.sql
+  this.sql.exec('CREATE TABLE IF NOT EXISTS designs(code TEXT PRIMARY KEY,body TEXT);CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY,body BLOB)')
   this.sql.exec("CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, request TEXT UNIQUE NOT NULL, customer TEXT NOT NULL,phone TEXT NOT NULL,address TEXT NOT NULL,lines TEXT NOT NULL,total INTEGER NOT NULL,savings INTEGER NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP,status TEXT DEFAULT 'pending');CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,expires INTEGER,version TEXT);CREATE INDEX IF NOT EXISTS latest ON orders(created DESC);")
   this.sql.exec("CREATE TABLE IF NOT EXISTS customers(username TEXT PRIMARY KEY,salt TEXT,hash TEXT);CREATE TABLE IF NOT EXISTS customer_sessions(hash TEXT PRIMARY KEY,username TEXT,expires INTEGER);CREATE TABLE IF NOT EXISTS inventory(sku TEXT PRIMARY KEY,qty INTEGER,revision INTEGER);CREATE TABLE IF NOT EXISTS purchases(id TEXT PRIMARY KEY,username TEXT,reserved TEXT);")
   this.sql.exec("CREATE TABLE IF NOT EXISTS shipping(id TEXT PRIMARY KEY,info TEXT);CREATE TABLE IF NOT EXISTS promotions(slot INTEGER PRIMARY KEY,code TEXT,percent INTEGER);CREATE TABLE IF NOT EXISTS ratings(print TEXT,username TEXT,stars INTEGER,PRIMARY KEY(print,username))")
   this.limits=new Map()
  }
+ catalogue(){
+  const all=new Map(products)
+  for(const {body} of this.sql.exec('SELECT body FROM designs ORDER BY rowid DESC').toArray()){
+   for(const p of JSON.parse(body))all.set(p.sku,p)
+  }
+  return all
+ }
+ saveProduct(d){
+  const {name,size,cotton,description,stock,price,width,length,photos}=d
+  const valid=(s,max)=>clean(s,1,max)&&!/[<>]/.test(s)
+  if(!valid(name,100)||!valid(cotton,60)||!valid(description,1600)||!['Single','Double','Queen','King','Super King','Kids'].includes(size))return fail('Check product fields. Angle brackets are not supported.')
+  if(![width,length].every(n=>Number.isFinite(n)&&n>=1&&n<=1000)||!Number.isInteger(price)||price<1||price>10000000||!Number.isInteger(stock)||stock<0||stock>999999)return fail('Check dimensions, price and stock.')
+  const list=this.inventory(),old=list.find(v=>v.sku===d.sku)
+  if(d.sku&&(!old||old.revision!==d.revision||old.version!==d.version))return fail('Product or stock changed. Refresh and reopen the product.',409)
+  if(!old&&!['D','A','K','V','N'].includes(d.category))return fail('Select a collection.')
+  const code=old?old.sku.split('-')[0]:d.category+crypto.randomUUID().replaceAll('-','').slice(0,12)
+  const sku=old?.sku||code+'-01',siblings=list.filter(v=>v.sku.split('-')[0]===code)
+  if(siblings.some(v=>v.sku!==sku&&v.size===size))return fail('That size already exists for this design.')
+  const previous=old?[old.photo,...old.gallery||[],old.extra].filter(Boolean):[]
+  if(!Array.isArray(photos)||!photos.length||photos.length>6)return fail('Choose 1 to 6 photos.')
+  const urls=[],writes=[],prefix=(this.env.API_ORIGIN||'')+'/api/photo/'
+  for(const src of photos){
+   if(previous.includes(src)){urls.push(src);continue}
+   if(typeof src!=='string'||src.length>820000||!src.startsWith('data:image/jpeg;base64,/9j/'))return fail('Check the uploaded JPEG photos.')
+   let bytes
+   try{bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(src.slice(23)):Uint8Array.from(atob(src.slice(23)),c=>c.charCodeAt(0))}catch{return fail('Invalid JPEG.')}
+   if(bytes.length<100||bytes.at(-2)!==255||bytes.at(-1)!==217)return fail('Invalid JPEG.')
+   const id=crypto.randomUUID()
+   writes.push([id,bytes.buffer]);urls.push(prefix+id)
+  }
+  const cm=n=>Number((n*2.54).toFixed(4))
+  const dimensions=width+' × '+length+' inches / '+cm(width)+' × '+cm(length)+' cm'
+  const common={name,cotton,description,photo:urls[0],gallery:urls.slice(1),version:crypto.randomUUID()}
+  const variants=[{sku,size,price,dimensions,...common},...siblings.filter(p=>p.sku!==sku).map(({sku,size,price,dimensions})=>({sku,size,price,dimensions,...common}))]
+  for(const [id,bytes] of writes)this.sql.exec('INSERT INTO photos VALUES(?,?)',id,bytes)
+  for(const src of previous)if(src.startsWith(prefix)&&!urls.includes(src))this.sql.exec('DELETE FROM photos WHERE id=?',src.slice(prefix.length))
+  this.sql.exec('INSERT OR REPLACE INTO designs VALUES(?,?)',code,JSON.stringify(variants))
+  this.sql.exec('INSERT OR REPLACE INTO inventory VALUES(?,?,?)',sku,stock,(old?.revision||0)+1)
+  return json({sku})
+ }
  inventory(){
   const counts=new Map(this.sql.exec('SELECT * FROM inventory').toArray().map(v=>[v.sku,v]))
-  return catalogue.map(p=>{
+  return [...this.catalogue().values()].map(p=>{
    const row=counts.get(p.sku)
    return {...p,pending:!row,stock:row?.qty??0,revision:row?.revision??0}
   })
@@ -82,8 +123,14 @@ export class OrderBook extends DurableObject{
   const session=await digest(token)
   const headers=(v,t)=>({'Set-Cookie':cookie+'='+v+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+t+(secure?'; Secure':'')})
   const ip=req.headers.get('CF-Connecting-IP')||'local'
+  if(!post&&path==='catalog')return json({items:this.inventory().map(({stock,revision,version,...p})=>({...p,stock:p.pending?0:Number(stock>0)}))})
+  if(!post&&path.startsWith('photo/')){
+   const id=path.slice(6)
+   const row=validKey(id)&&this.sql.exec('SELECT body FROM photos WHERE id=?',id).toArray()[0]
+   return row?new Response(row.body,{headers:{'Content-Type':'image/jpeg','Cache-Control':'public,max-age=86400,immutable','X-Content-Type-Options':'nosniff'}}):fail('Photo unavailable.',404)
+  }
   let data
-  if(post){
+  if(post&&path!=="admin/product"){
    try{data=await req.json()}catch{return fail('Invalid form.')}
    if(!data||typeof data!=='object')return fail('Invalid form.')
   }
@@ -109,7 +156,7 @@ export class OrderBook extends DurableObject{
    if(path==='customer/logout'&&post){this.sql.exec('DELETE FROM customer_sessions WHERE hash=?',key);return json({ok:true})}
    if(path==='customer/rate'&&post){
     const {sku,stars}=data
-    if(!products.has(sku)||!Number.isInteger(stars)||stars<1||stars>5)return fail('Choose 1 to 5 stars.')
+    if(!this.catalogue().has(sku)||!Number.isInteger(stars)||stars<1||stars>5)return fail('Choose 1 to 5 stars.')
     const print=sku.split('-')[0]
     if(!this.sql.exec("SELECT 1 FROM purchases p JOIN orders o ON p.id=o.id WHERE p.username=? AND o.status='complete' AND instr(o.lines,?)>0 LIMIT 1",user.username,'"sku":"'+print+'-').toArray().length)return fail('Only customers with a completed order for this design can rate it.',403)
     this.sql.exec('INSERT OR REPLACE INTO ratings VALUES(?,?,?)',print,user.username,stars)
@@ -137,6 +184,11 @@ export class OrderBook extends DurableObject{
    return json({ok:true},200,headers('',0))
   }
   if(!token||!this.sql.exec('SELECT 1 FROM sessions WHERE hash=? AND expires>? AND version=?',session,Date.now(),this.env.ADMIN_KEY_HASH).toArray().length)return fail('Admin sign-in required.',401)
+  if(path==='admin/product'&&post){
+   try{data=await req.json()}catch{return fail('Invalid product.')}
+   if(!data||typeof data!=='object')return fail('Invalid product.')
+   return this.ctx.storage.transactionSync(()=>this.saveProduct(data))
+  }
   if(path==='admin/promo'){
    if(!post)return json(this.sql.exec('SELECT code,percent FROM promotions WHERE slot=1').toArray()[0]||{})
    if(data.disable===true)this.sql.exec('DELETE FROM promotions WHERE slot=1')
@@ -149,7 +201,7 @@ export class OrderBook extends DurableObject{
   }
   if(path==='admin/inventory'&&!post)return json({items:this.inventory()})
   if(path==='admin/stock'&&post){
-   if(!products.has(data.sku)||!Number.isSafeInteger(data.qty)||data.qty<0||data.qty>999999)return fail('Enter a valid stock quantity.')
+   if(!this.catalogue().has(data.sku)||!Number.isSafeInteger(data.qty)||data.qty<0||data.qty>999999)return fail('Enter a valid stock quantity.')
    const rev=this.sql.exec('SELECT revision FROM inventory WHERE sku=?',data.sku).toArray()[0]?.revision??0
    if(rev!==data.revision)return fail('Stock changed. Close and refresh before editing.',409)
    this.sql.exec('INSERT OR REPLACE INTO inventory VALUES(?,?,?)',data.sku,data.qty,rev+1)
@@ -179,8 +231,9 @@ export class OrderBook extends DurableObject{
   const phone=typeof data.phone==='string'?data.phone.replace(/[\s-]/g,'').replace(/^\+?977(?=9\d{9}$)/,''):''
   if(!clean(name,2,80)||!clean(address,8,420)||!/^9\d{9}$/.test(phone)||!validKey(key)||!Array.isArray(lines)||!lines.length||lines.length>60)return fail('Check your name, Nepal mobile number, delivery address and cart.')
   const seen=new Set(),items=[]
+  const current=this.catalogue()
   for(const line of lines){
-   const p=products.get(line?.sku)
+   const p=current.get(line?.sku)
    if(!p||seen.has(p.sku)||!Number.isSafeInteger(line.qty)||line.qty<1||line.qty>99||!p.price||p.price!==line.price||(!p.pending&&p.stock<line.qty))return fail('An item or price changed. Refresh your cart.',409)
    seen.add(p.sku)
    items.push({sku:p.sku,name:p.name,size:p.size,cotton:p.cotton,price:p.price,qty:line.qty})

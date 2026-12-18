@@ -117,7 +117,7 @@ function stock(p){if(p.pending)return '<span class="badge pending">Check stock</
 function results(){
  if(view==='Orders')return orderTable(orders.filter(o=>matches(o)&&(!filter||o.status===filter)))
  const list=products.filter(p=>matches(p)&&(!filter||p.size===filter||filter==='pending'&&p.pending||filter==='low'&&!p.pending&&p.stock<=3))
- const edit=p=>'<button data-edit="'+esc(p.sku)+'">'+(cloud?'Update stock':'Edit')+'</button>'
+ const edit=p=>'<button data-edit="'+esc(p.sku)+'">'+(cloud&&view==='Inventory'?'Update stock':'Edit product')+'</button>'
  if(!list.length)return '<p>No matching products. Try another filter.</p>'
  if(view==='Inventory')return table(['Product','SKU','Size','Stock',''],list.map(p=>'<tr><td><div class="item"><img src="'+esc(p.photo)+'" alt="">'+esc(p.name)+'</div></td><td>'+esc(p.sku)+'</td><td>'+esc(p.size)+'</td><td>'+stock(p)+'</td><td>'+edit(p)+'</td></tr>'))
  return '<div class="cards">'+list.map(p=>'<div class="panel"><img src="'+esc(p.photo)+'" alt=""><h2>'+esc(p.name)+'</h2><p>'+esc(p.size)+' · '+esc(p.cotton)+'</p><b>'+(p.price?money(p.price):'Ask for price')+'</b><div class="row">'+stock(p)+edit(p)+'</div></div>').join('')+'</div>'
@@ -126,7 +126,7 @@ function render(){
  if(cloud)alerts()
  $('heading').textContent=view
  document.querySelector('nav').innerHTML=views.map((v,i)=>'<button data-view="'+v+'" class="'+(view===v?'active':'')+'"><svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+v+'</button>').join('')
- $('tools').innerHTML=(view==='Overview'?'<select id="period" aria-label="Report period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>':'')+'<button id="refresh">Refresh</button>'+(view==='Orders'||cloud?'':'<button class="primary" data-edit="">+ Add product</button>')
+ $('tools').innerHTML=(view==='Overview'?'<select id="period" aria-label="Report period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>':'')+'<button id="refresh">Refresh</button>'+(view==='Orders'?'':'<button class="primary" data-edit="">+ Add product</button>')
  if(cloud){
   const promo=document.createElement('button');promo.textContent='Promo code';$('tools').append(promo)
   promo.onclick=async()=>{
@@ -178,14 +178,18 @@ function orderDetails(id){
  }
 }
 async function resize(file){
- if(!['image/png','image/jpeg'].includes(file.type)||file.size>12000000)throw Error('Select a JPG or PNG up to 12 MB.')
+ if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>12000000)throw Error('Select a JPG, WebP or PNG up to 12 MB.')
  const image=await createImageBitmap(file)
  const scale=Math.min(1,1400/Math.max(image.width,image.height))
  const c=document.createElement('canvas')
  c.width=Math.max(1,Math.round(image.width*scale));c.height=Math.max(1,Math.round(image.height*scale))
  const ctx=c.getContext('2d')
  ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(image,0,0,c.width,c.height);image.close()
- return c.toDataURL('image/jpeg',.84)
+ for(const quality of [.88,.8,.7,.58,.45]){
+  const url=c.toDataURL('image/jpeg',quality)
+  if(url.length<=820000)return url
+ }
+ throw Error('Please choose a smaller photo.')
 }
 function alerts(){
  const low=products.filter(p=>!p.pending&&p.stock<=3),unknown=products.filter(p=>p.pending).length
@@ -217,7 +221,7 @@ function adjust(sku){
 }
 
 function editor(sku){
- if(cloud)return adjust(sku)
+ if(cloud)return sku&&view==='Inventory'?adjust(sku):productEditor(sku)
  const p=products.find(v=>v.sku===sku)||{}
  const field=(label,key,attr='')=>'<label>'+label+'<input name="'+key+'" required maxlength="120" value="'+esc(key==='stock'&&p.pending?'':p[key])+'" '+attr+'></label>'
  modal(sku?'Edit product':'Add product','<form id="editor"><div class="fields">'+field('Product name','name')+field('SKU','sku','pattern="[A-Za-z0-9_\\-]{1,50}" '+(sku?'readonly':''))+'<label>Size<select name="size">'+sizes.map(s=>'<option '+(s===p.size?'selected':'')+'>'+s+'</option>').join('')+'</select></label>'+field('Fabric','cotton')+field('Dimensions','dimensions','placeholder="Include units"')+field('Price (NPR)','price','type="number" min="1" max="10000000"')+field('Available units','stock','type="number" min="0" max="999999"')+'</div><label>Product photo · JPG or PNG<input type="file" id="upload" accept="image/jpeg,image/png" '+(sku?'':'required')+'></label><div class="row"><small>'+(sku?'Leave blank to keep current photo.':'Use a unique SKU for each size.')+'</small><button class="primary">Save product</button></div></form>')
@@ -255,4 +259,74 @@ $('exit').onclick=async()=>{
 if(demo)sample()
 refresh().catch(warn)
 window.addEventListener('pageshow',e=>{if(e.persisted&&!demo)location.reload()})
+
+
+function productEditor(sku){
+ const p=products.find(x=>x.sku===sku)||{}
+ const dims=p.dimensions?.match(/[\d.]+/g)||[]
+ const photos=[p.photo,...p.gallery||[],p.extra].filter(Boolean)
+ const number=(label,key,value,max,min=1,step=1)=>'<label>'+label+'<input type="number" required name="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+esc(value)+'"></label>'
+ modal(sku?'Edit product':'Add product',`<form id="designForm">
+ <small>${sku?esc(sku)+' · Photos, name, fabric and description apply to all sizes of this design.':'Add one product per size. A unique SKU is created on save.'}</small>
+ <label>Product name<input name="name" required maxlength="100" value="${esc(p.name)}"></label>
+ ${sku?'':'<label>Collection<select name="category"><option value="D">Double Bed</option><option value="A">Anokhi</option><option value="K">Kids Print</option><option value="V">Velvet sets</option><option value="N">Other</option></select></label>'}
+ <div class="fields"><label>Fabric<input name="cotton" required maxlength="60" value="${esc(p.cotton||'Cotton')}"></label>
+ <label>Size<select name="size">${sizes.map(s=>'<option '+(s===(p.size||'Double')?'selected':'')+'>'+s+'</option>').join('')}</select></label>
+ ${number('Width (inches)','width',dims[0],1000,1,.01)}${number('Length (inches)','length',dims[1],1000,1,.01)}
+ </div><output id="metric"></output>
+ <div class="fields">${number('Price (NPR)','price',p.price,10000000)}${number('Available stock','stock',p.pending?'':p.stock,999999,0)}</div>
+ <small>Zero stock marks this size sold out. Only Double sheets priced at NPR 1,500 qualify for the bundle.</small>
+ <label>Description<textarea rows="5" name="description" maxlength="1600" required>${esc(p.description)}</textarea></label>
+ <label>Photos · up to 6<input id="images" type="file" multiple accept="image/jpeg,image/png,image/webp"></label>
+ <small>JPG, PNG or WebP · 12 MB per file. Photos are compressed before upload.</small>
+ <div id="previews"></div><div class="row"><span role="status" id="saveState"></span><button id="publish" class="primary">Save product</button></div></form>`)
+ const form=$('designForm'),fields=form.elements,state=$('saveState'),save=$('publish'),input=$('images'),grid=$('previews')
+ const measure=()=>{$('metric').textContent=fields.width.value&&fields.namedItem('length').value?[fields.width,fields.namedItem('length')].map(x=>Number((x.value*2.54).toFixed(4))).join(' × ')+' cm':''}
+ form.oninput=measure;measure()
+ if(!sku)fields.category.onchange=()=>{
+  const c=fields.category.value
+  fields.size.value=({K:'Kids',A:'Queen',V:'Queen',D:'Double'})[c]||'Single'
+  fields.cotton.value=c==='V'?'Velvet':'Cotton'
+ }
+ function renderPhotos(){
+  grid.innerHTML=photos.map((url,i)=>'<div><img src="'+esc(url)+'" alt="Photo '+(i+1)+'"><button type="button" data-cover="'+i+'" '+(!i?'disabled':'')+'>'+(i?'Make cover':'Cover')+'</button><button type="button" data-remove="'+i+'">Remove</button></div>').join('')
+ }
+ renderPhotos()
+ grid.onclick=e=>{
+  if(save.disabled)return
+  const d=e.target.dataset
+  if('remove' in d)photos.splice(+d.remove,1)
+  if('cover' in d)photos.unshift(...photos.splice(+d.cover,1))
+  renderPhotos()
+ }
+ input.onchange=async()=>{
+  const files=[...input.files];input.value=''
+  save.disabled=input.disabled=true
+  try{
+   if(files.length+photos.length>6)throw Error('Choose up to 6 photos in total.')
+   const batch=[]
+   for(const file of files){
+    state.textContent='Preparing photo '+(batch.length+1)+' of '+files.length
+    batch.push(await resize(file))
+   }
+   photos.push(...batch);renderPhotos();state.textContent=''
+  }catch(e){state.textContent=e.message}finally{save.disabled=input.disabled=false}
+ }
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(save.disabled)return
+  if(!photos.length){state.textContent='Add at least one photo.';return}
+  const v=Object.fromEntries(new FormData(form))
+  for(const k of Object.keys(v))v[k]=v[k].trim()
+  for(const k of ['width','length','stock','price'])v[k]=Number(v[k])
+  save.disabled=input.disabled=true;state.textContent='Saving…'
+  try{
+   const result=await api('admin/product',{...v,photos,sku,revision:p.revision,version:p.version})
+   dialog.close();view='Products';filter='';query=result.sku
+   await refresh();$('query').value=query;$('results').innerHTML=results()
+   $('note').textContent='Product saved. Clear search to see all products. '
+   const link=document.createElement('a');link.href='product.html?sku='+encodeURIComponent(result.sku);link.target='_blank';link.textContent='View product ↗';$('note').append(link)
+  }catch(err){warn(err)}finally{save.disabled=input.disabled=false}
+ }
+}
 

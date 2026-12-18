@@ -67,3 +67,15 @@ dialog .row:last-child{margin-top:20px}
 @media(max-width:1100px){aside{width:175px;padding:20px 8px}.brand{font-size:18px;gap:5px}main{margin-left:175px}.panel{padding:14px}.charts{grid-template-columns:1.5fr 1fr}.stats,.charts{gap:10px}.chart{margin-top:38px}}
 @media(max-width:850px){aside{position:static;width:100%;padding:12px}.brand img{width:28px}aside small,.bottom a{display:none}.bottom{position:absolute;right:12px;top:5px;padding:0;border:0}nav{display:flex;overflow:auto;gap:4px;margin-top:10px}nav button{padding:9px;justify-content:center;margin:0;font-size:13px;gap:5px}main{margin:0}.stats{grid-template-columns:1fr 1fr}.charts{grid-template-columns:1fr}.chart{margin-top:12px}header{height:auto;padding:12px 4%}.user{font-size:0;gap:0}.wrap{padding-top:16px}.row{gap:8px}h1{font-size:25px}#tools{gap:5px}}
 @media(max-width:510px){nav svg{display:none}nav button{padding:8px 5px;font-size:12px}.fields{grid-template-columns:1fr}.stats strong{font-size:18px}.stats .panel{padding:12px}.stats small{font-size:11px}#mode.demo{font-size:11px}.user{display:none}}
+
+#designForm label{display:grid;gap:5px;min-width:0;margin:12px 0}
+#designForm :is(input,textarea,select){width:100%;min-width:0;font:inherit}
+#designForm textarea{padding:10px;border:1px solid #bed4d1;border-radius:9px;resize:vertical}
+#designForm small,#metric{color:#46635e;line-height:1.5}
+#previews{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));margin-top:12px}
+#previews img{width:100%;height:115px;object-fit:cover;border-radius:8px}
+#previews button{display:block;width:100%;margin:4px 0;padding:6px}
+#previews button:disabled{background:#ddf4ed;color:#146359}
+#previews [data-remove]{color:#913c32}
+#designForm .row{position:sticky;bottom:0;background:white;padding:10px 0}
+#saveState{max-width:55%;font-size:14px}

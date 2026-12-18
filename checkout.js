@@ -1,4 +1,6 @@
-(()=>{
+(async()=>{
+const ownScript=document.currentScript
+await window.catalogReady
 const $=id=>document.getElementById(id),money=n=>'NPR '+n.toLocaleString('en-IN')
 const form=$('delivery'),cartKey='cotton-cart-v2'
 function note(title,body,back='/#bag',label='Return to cart'){
@@ -9,6 +11,7 @@ function note(title,body,back='/#bag',label='Return to cart'){
  $('message').replaceChildren(h,p,a)
  window.scrollTo(0,0)
 }
+if(!window.catalogLive)return note('Refresh checkout','We could not confirm the latest prices. Please try again.')
 let cart,lines,orderKey,remaining,attempt
 try{
  cart=localStorage.getItem(cartKey)
@@ -22,6 +25,7 @@ try{
   if(!items.has(sku)||!Number.isSafeInteger(qty)||qty<1||qty>99)throw Error()
   return {...items.get(sku),qty}
  })
+ if(lines.some(p=>!p.pending&&!p.stock))return note('Sold out','Remove unavailable items from your cart before ordering.')
  if(!lines.length)return note('Your cart is empty','Choose a design before checking out.','/#products','Browse bedsheets')
  const existing=JSON.parse(localStorage.getItem('cb-delivery-attempt')||'null')
  orderKey=existing?.cart===attempt?existing.key:crypto.randomUUID()

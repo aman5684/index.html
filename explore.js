@@ -1,4 +1,6 @@
-(()=>{
+(async()=>{
+const ownScript=document.currentScript
+await window.catalogReady
 const $=q=>document.querySelector(q),catalog=window.cottonCatalogue
 if($('#home')){
  const groups=[['Double Bed','D','double-cotton-bedsheets'],['Anokhi','A','anokhi-cotton-bedsheets'],['Velvet sets','V','velvet-bedsheet-sets'],['Kids prints','K','kids-bedsheets']]
@@ -343,6 +345,7 @@ for(const el of [stage,viewer]){
 show(0)
 const buttons=[...document.querySelectorAll('.detail [data-cart]')]
 for(const b of buttons){
+ if(b.disabled)continue
  const qty=document.createElement('div');qty.className='qtyPick'
  qty.innerHTML='<button aria-label="Decrease quantity">−</button><output>1</output><button aria-label="Increase quantity">+</button>'
  b.before(qty)
@@ -357,16 +360,16 @@ const desc=document.createElement('div')
 desc.className='specs'
 const variants=buttons.map(b=>catalog.find(x=>x.sku===b.dataset.cart))
 const family=sku[0],design=p.name.replace(/^(Kids · |Velvet · |Anokhi )/,'')
-const introduction=p.description
+const introduction=p.description.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\n','<br>')
 const category=$('.detail').previousElementSibling
 const facts=[
  p.cotton&&['Material',p.cotton],
- family==='V'&&['In the set','1 bedsheet, 2 pillow covers and 1 blanket cover'],
+ /^V\d\d-/.test(sku)&&['In the set','1 bedsheet, 2 pillow covers and 1 blanket cover'],
  ...variants.map(v=>[v.size+' sheet',v.dimensions]),
  family==='V'&&['Finish','Velvet has a raised pile. The shade can look lighter or darker as the pile changes direction.'],
  p.cotton==='Cotton'&&['Fabric','Cotton is breathable and absorbs moisture.'],
  ['Fit','Measure the width, length and depth of your mattress, including any topper. Allow extra fabric for tucking.'],
- family==='D'&&['Mix & match','1 for NPR 1,500 · 2 for NPR 2,500 · 3 for NPR 3,500']
+ p.size==='Double'&&p.price===1500&&['Mix & match','1 for NPR 1,500 · 2 for NPR 2,500 · 3 for NPR 3,500']
 ].filter(Boolean)
 desc.innerHTML='<h2><span aria-hidden="true">ⓘ</span> Description</h2><p>'+introduction+'</p><ul>'+facts.map(([k,v])=>'<li><b>'+k+'</b> · '+v+'</li>').join('')+'</ul><p>Category <a class="categoryTag" href="'+category.href+'">'+category.textContent.replace('← ','')+'</a></p><p>SKU · '+variants.map(v=>v.sku).join(' / ')+'</p>'
 $('.detail article .printIntro')?.remove()

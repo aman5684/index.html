@@ -1,4 +1,6 @@
-(()=>{
+(async()=>{
+const ownScript=document.currentScript
+await window.catalogReady
 const el=id=>document.getElementById(id),panel=el('drawer'),inside=el('inside'),box=el('checkout'),form=el('pickup')
 const sizes=[...document.querySelectorAll('.beds a')].map(a=>({id:a.hash.slice(1),dataset:{size:a.textContent.trim()}}))
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
@@ -10,7 +12,7 @@ let slide=0,items=[],enabled=false,active='',key,busy=false
 const bag=new Map(),saved=new Set(read('saved',[])),requests=new Map(read('requests',[]))
 const all=()=>items,get=id=>all().find(p=>p.id===id)
 let limit=12
-const catalogOnly=document.currentScript.hasAttribute('data-catalog-only')
+const catalogOnly=ownScript.hasAttribute('data-catalog-only')
 if(!catalogOnly)el('orders').onclick=()=>window.openAccount()
 const heart=el('saved').querySelector('svg').outerHTML
 function saveButton(p){return '<button class="save" aria-label="Save '+esc(p.name)+'" aria-pressed="'+saved.has(p.id)+'" data-save="'+esc(p.id)+'">'+heart+'</button>'}
@@ -23,14 +25,14 @@ function actions(p){
 const matches=(p,q)=>[p.name,p.size,p.sku,p.cotton,p.dimensions,'bedsheets'].join(' ').toLowerCase().includes(q.trim().toLowerCase())
 function tiles(){
  const q=el('keyword').value,f=el('fabric').value,s=el('sorting').value
- const available=items.filter(p=>active==='Velvet'?p.cotton==='Velvet':active==='Anokhi'?p.name.startsWith('Anokhi '):p.size===active)
+ const available=items.filter(p=>active==='Velvet'?p.sku.startsWith('V'):active==='Anokhi'?p.sku.startsWith('A'):p.size===active)
  const enquiry=active&&!available.length&&['Single','Super King'].includes(active)
  let list=(active?available:all()).filter(p=>window.matchesFacets(p)&&matches(p,q)&&(!f||p.cotton===f))
  el('sorting').hidden=!list.some(p=>p.price)
  el('fabric').hidden=true
  if(!s&&!active&&!q&&!f){
  const top=['V01-QUEEN','A03-QUEEN','D05-DOUBLE','K05-KIDS','A06-KING','D06-DOUBLE','K14-KIDS']
- list.sort((a,b)=>(top.includes(a.sku)?top.indexOf(a.sku):100)-(top.includes(b.sku)?top.indexOf(b.sku):100))
+ list.sort((a,b)=>(b.sku.length>14)-(a.sku.length>14)||(top.includes(a.sku)?top.indexOf(a.sku):100)-(top.includes(b.sku)?top.indexOf(b.sku):100))
 }
 if(s)list.sort((a,b)=>!a.price?Number(!!b.price):!b.price?-1:(a.price-b.price)*(s==='asc'?1:-1))
  el('resultsTitle').textContent=active==='Velvet'?'Velvet Sets':active?active+' bedsheets':'Explore bedsheets'
@@ -126,10 +128,12 @@ function detail(p){
  const variants=items.filter(v=>v.name===p.name&&v.sku.split('-')[0]===p.sku.split('-')[0])
  const choices=variants.length>1?'<div class="variants">'+variants.map(v=>'<button data-detail="'+esc(v.id)+'" aria-pressed="'+(v.id===p.id)+'">'+esc(v.size)+'</button>').join('')+'</div>':''
  drawer(p.name,'<img src="'+esc(p.photo)+'" alt="'+esc(p.name)+'">'+(photos.length>1?'<button class="under" id="angle">Next photo · 1 / '+photos.length+'</button>':'')+choices+'<div class="row"><b>'+esc(p.size)+' · '+(p.price?money(p.price):'Ask for price')+'</b>'+saveButton(p)+'</div><p>'+esc([p.dimensions,p.cotton,p.sku].filter(Boolean).join(' · '))+'</p>'+(p.pending?'<p>Contact us to confirm availability.</p><div class="buy"><button data-inquire="'+esc(p.id)+'">' + (catalogOnly?'Add to cart':'Add to enquiry') + '</button><a href="'+wa('please confirm price and availability for '+p.name+' '+p.sku)+'">WhatsApp ↗</a></div>':p.stock?'<button class="btn" data-add="'+esc(p.id)+'">Add to bag</button>':actions(p))+'<button class="under" id="guideLink">Size guide</button>')
- if(p.size==='Double')inside.querySelector('.row').insertAdjacentHTML('afterend',el('doublePromo').innerHTML)
+ if(p.size==='Double'&&p.price===1500)inside.querySelector('.row').insertAdjacentHTML('afterend',el('doublePromo').innerHTML)
  let index=0
  if(photos.length>1)el('angle').onclick=()=>{index=(index+1)%photos.length;inside.querySelector('img').src=photos[index];el('angle').textContent='Next photo · '+(index+1)+' / '+photos.length}
  if(catalogOnly&&p.page){
+  const description=document.createElement('p');description.textContent=p.description;el('guideLink').before(description)
+  inside.querySelector('img').style.cursor='zoom-in';inside.querySelector('img').onclick=()=>location.href=p.page
   const link=document.createElement('a')
   link.href=p.page;link.className='under';link.textContent='Open product page ↗'
   el('guideLink').before(link,document.createTextNode(' · '))
@@ -170,8 +174,9 @@ document.addEventListener('click',e=>{
  const d=b.dataset
 
  if(d.inquire)collect(get(d.inquire))
- if(d.detail)detail(get(d.detail))
+ if(d.detail){const p=get(d.detail);if(catalogOnly&&b.classList.contains('photo'))location.href=p.page;else detail(p)}
  if(d.save){saved.has(d.save)?saved.delete(d.save):saved.add(d.save);write('saved',[...saved]);b.setAttribute('aria-pressed',saved.has(d.save));tiles()}
+ if(d.add&&catalogOnly)return collect(get(d.add))
  if(d.add||d.minus){const ok=change(get(d.add||d.minus),d.add?1:-1);openBag();if(!ok)el('bagMessage').textContent='Stock or quantity limit reached.'}
  if(d.remove){requests.delete(d.remove);update();openBag()}
  if(d.all)el('reset').click()

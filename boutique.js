@@ -1,4 +1,6 @@
-(()=>{
+(async()=>{
+const ownScript=document.currentScript
+await window.catalogReady
 const $=id=>document.getElementById(id)
 const nav=$('nav'),menu=$('menu'),shade=$('shade')
 const setMenu=open=>{
@@ -57,14 +59,14 @@ toggle.onclick=()=>{
 panel.onclick=e=>{if(e.target.closest('button')?.parentNode===panel.querySelector('.cartTop')||e.target===$('filterDone')||e.target===panel&&e.clientX>panel.getBoundingClientRect().right)panel.close()}
 panel.onclose=()=>{place.after(filters);toggle.setAttribute('aria-expanded','false')}
 matchMedia('(min-width:901px)').addEventListener('change',e=>{if(e.matches&&panel.open)panel.close()})
-const fields={Size:['Double','Queen','King','Kids'],Price:['Under NPR 2,000','NPR 2,000 – 2,499','NPR 2,500 and above'],Category:['Double Bed','Anokhi','Velvet','Kids Print'],Fabric:['Cotton','Velvet']}
+const fields={Size:['Double','Queen','King','Kids','Single','Super King'],Price:['Under NPR 2,000','NPR 2,000 – 2,499','NPR 2,500 and above'],Category:['Double Bed','Anokhi','Velvet','Kids Print','Other'],Fabric:['Cotton','Velvet']}
 const group=document.querySelectorAll(".listing .cards a[data-print]")
 const collection=group.length?window.cottonCatalogue.filter(p=>p.sku.startsWith(group[0].dataset.print[0])):null
 filters.innerHTML=Object.entries(fields).filter(([k])=>!group.length||(["Size","Price"].includes(k)&&new Set(collection.map(p=>p[k.toLowerCase()])).size>1)).map(([k,values])=>'<details><summary>'+k+'</summary>'+values.map((v,i)=>collection&&!collection.some(p=>k==='Size'?p.size===v:(p.price<2000?0:p.price<2500?1:2)===i)?'':'<label><input type="checkbox" name="'+k+'" value="'+i+'"> '+v+'</label>').join('')+'</details>').join('')
 window.matchesFacets=p=>Object.keys(fields).every(k=>{
  const sel=filters.querySelectorAll('input[name="'+k+'"]:checked')
  if(!sel.length)return true
- const value={Size:p.size,Category:({D:'Double Bed',A:'Anokhi',V:'Velvet',K:'Kids Print'})[p.sku[0]],Fabric:p.cotton}[k]
+ const value={Size:p.size,Category:({D:'Double Bed',A:'Anokhi',V:'Velvet',K:'Kids Print',N:'Other'})[p.sku[0]],Fabric:p.cotton}[k]
  return [...sel].some(c=>k==='Price'?p.price>0&&Number(c.value)===(p.price<2000?0:p.price<2500?1:2):fields[k][c.value]===value)
 })
 if(collection){
@@ -76,7 +78,7 @@ if(collection){
   group.forEach(a=>{
    const items=collection.filter(p=>p.sku.split('-')[0]===a.dataset.print&&window.matchesFacets(p)&&p.price>=Number($('minPrice').value)&&p.price<=Number($('maxPrice').value||Infinity))
    a.hidden=!items.length
-   if(items.length){a.dataset.price=Math.min(...items.map(p=>p.price));found++;a.querySelector('span').textContent=items.map(p=>p.size+' NPR '+p.price.toLocaleString('en-IN')).join(' · ')}
+   if(items.length){a.dataset.price=Math.min(...items.map(p=>p.price));found++;a.querySelector('span').textContent=items.map(p=>p.size+(!p.stock&&!p.pending?' sold out':' NPR '+p.price.toLocaleString('en-IN'))).join(' · ')}
   })
   $('noPrints').hidden=!!found
   $('matchCount').textContent='Showing '+found+(found===1?' design':' designs')

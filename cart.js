@@ -1,4 +1,6 @@
-(()=>{
+(async()=>{
+const ownScript=document.currentScript
+await window.catalogReady
 const topBar=document.querySelector('.bar')||document.createElement('div')
 if(!topBar.isConnected)(document.querySelector('.mast')||document.querySelector('header')||document.body.firstElementChild).before(topBar)
 topBar.style.cssText='display:flex;align-items:center;justify-content:center;gap:18px;padding:8px 6px;background:#143f3b;color:white;font-size:13px;line-height:1.5;flex-wrap:wrap;height:auto'
@@ -54,7 +56,7 @@ function render(){
  if(!quote)message.push('Total — '+money(total))
  const list=full.map(p=>{
  const id=escape(p.sku),name=escape(p.name)
- return `<article class="cartItem" style="position:relative;padding-left:27px"><input type="checkbox" data-pick="${id}" aria-label="Select ${name} ${p.size}" ${excluded.has(p.sku)?'':'checked'} style="position:absolute;left:0;top:30%;width:18px;height:18px;accent-color:#087568"><img src="${escape(p.photo)}" alt=""><div><strong>${name}</strong><div>${p.size} · ${p.size==='Double'?'Bundle pricing':money(p.price*p.qty)}</div>
+ return `<article class="cartItem" style="position:relative;padding-left:27px"><input type="checkbox" data-pick="${id}" aria-label="Select ${name} ${p.size}" ${excluded.has(p.sku)?'':'checked'} style="position:absolute;left:0;top:30%;width:18px;height:18px;accent-color:#087568"><img src="${escape(p.photo)}" alt=""><div><strong>${name}</strong><div>${p.size} · ${p.size==='Double'&&p.price===1500?'Bundle pricing':money(p.price*p.qty)}</div>
  <div class="adjust"><button aria-label="Decrease ${name}" data-dec="${id}">−</button><b>${p.qty}</b><button aria-label="Increase ${name}" data-inc="${id}" ${p.qty>=99?'disabled':''}>+</button><button class="remove" data-trash="${id}" aria-label="Remove ${name}">Remove</button></div></div></article>`
  }).join('')
  const hint=qty===1?'Add one more Double Bed sheet to save NPR 500.':qty===2?'Add one more for NPR 1,000 and save NPR 1,000 in total.':qty===3?'Three-sheet offer applied.':quote?'Four or more Double Bed sheets need a custom quote.':''
@@ -117,6 +119,7 @@ modal.onclick=e=>{
  ;(next||modal.querySelector('.undo,button')).focus({preventScroll:true})
 }
 function add(sku,amount=1){
+ if(products.has(sku)&&!products.get(sku).pending&&!products.get(sku).stock)return
  if(!products.has(sku))return
  document.getElementById('drawer')?.close()
  excluded.delete(sku);remember();change(sku,(quantities.get(sku)||0)+amount)
@@ -129,3 +132,4 @@ window.addEventListener('pageshow',()=>{read();count()})
 window.storeCart={add,open,count}
 read();count()
 })()
+
