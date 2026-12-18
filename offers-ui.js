@@ -1,15 +1,20 @@
-(()=>{
+(async()=>{
+await window.catalogReady
 const by=id=>document.getElementById(id)
 const stage=document.querySelector('.hero'),rack=by('promos')
 const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kathmandu'}).format(new Date())
 const cash=n=>'NPR '+n.toLocaleString('en-IN')
-const slides=(window.storeOffers||[]).filter(b=>!b.until||b.until>=date).map(b=>{
+const pinned=window.cottonCatalogue.filter(p=>p.featured>1).sort((a,b)=>b.featured-a.featured).map((p,i)=>({
+ sku:p.sku,title:p.name+' · '+p.size,tone:['mint','rose','sand','blue','plum'][i%5],pinned:true
+}))
+const defaults=(window.storeOffers||[]).filter(b=>!b.sku||window.cottonCatalogue.some(p=>p.sku===b.sku&&p.featured===1))
+const slides=[...pinned,...defaults].filter(b=>!b.until||b.until>=date).map(b=>{
  const item=window.cottonCatalogue.find(p=>p.sku===b.sku)
- if(!b.title||(!b.photo&&!item))return
+ if((item&&!item.pending&&!item.stock)||!b.title||(!b.photo&&!item))return
  const photo=b.photo||item.photo
  const sale=Number.isSafeInteger(b.offer)&&b.offer>0?b.offer:null
  const details=b.note||[item?.size,item?.dimensions].filter(Boolean).join(' · ')
- const multi=item?.size==='Double'&&!sale
+ const multi=!b.pinned&&item?.size==='Double'&&item.price===1500&&!sale
  const label=sale?cash(sale):item?.price?cash(item.price):'Ask for price'
  const message='Hello Cotton Bazar Nepal, please confirm the price and availability of '+[b.title,b.sku,details,label].filter(Boolean).join(' · ')
  const link=sale||!item?'https://wa.me/9779801148204?text='+encodeURIComponent(message):item.page||'#'+(b.category||'products')
@@ -50,7 +55,7 @@ function show(i){
  by('bannerLink').href=s.multi?'#double':s.link
  ;[...by('dots').children].forEach((n,j)=>n.setAttribute('aria-pressed',String(j===current)))
 }
-show(0)
+show(0);stage.style.visibility='visible'
 stage.querySelector('.prev').onclick=()=>show(current-1)
 stage.querySelector('.next').onclick=()=>show(current+1)
 let start

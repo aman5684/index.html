@@ -6,14 +6,14 @@ if($('#home')){
  const groups=[['Double Bed','D','double-cotton-bedsheets'],['Anokhi','A','anokhi-cotton-bedsheets'],['Velvet sets','V','velvet-bedsheet-sets'],['Kids prints','K','kids-bedsheets']]
  const section=document.createElement('div')
  section.className='explore'
- const images=groups.map(([label,prefix,url])=>({label,url:url+'.html',pics:catalog.filter(p=>p.sku.startsWith(prefix)).map(p=>p.photo).filter((f,i,a)=>i===a.indexOf(f))}))
+ const images=groups.map(([label,prefix,url])=>({label,url:url+'.html',pics:catalog.filter(p=>p.sku.startsWith(prefix)).map(p=>p.photo).filter((f,i,a)=>i===a.indexOf(f))})).filter(g=>g.pics.length)
  const tiles=images.map(({label,url,pics})=>'<a href="'+url+'"><img loading="lazy" alt="" src="'+pics[0]+'"><b>'+label+' ↗</b></a>').join('')
- const slides=Array.from({length:12},(_,i)=>{
-  const {url,pics,label}=images[i%4]
-  return '<a href="'+url+'"><img loading="lazy" src="'+pics[(1+Math.floor(i/4))%pics.length]+'" alt="Shop '+label+'"></a>'
+ const slides=Array.from({length:images.length?12:0},(_,i)=>{
+  const {url,pics,label}=images[i%images.length]
+  return '<a href="'+url+'"><img loading="lazy" src="'+pics[(1+Math.floor(i/images.length))%pics.length]+'" alt="Shop '+label+'"></a>'
  }).join('')
  section.innerHTML='<div class="tileRow">'+tiles+'</div><div class="railControls"><h2>Explore our prints</h2><button aria-label="Previous photos">‹</button><button aria-label="Next photos">›</button></div><div class="rail" aria-label="Featured collections">'+slides+'</div>'
- $('#offers').before(section)
+ if(images.length)$('#offers').before(section)
  const [prev,next]=section.querySelectorAll('button')
  carousel(section.querySelector('.rail'),prev,next,true)
  carousel($('#promos'),$('[data-step="-1"]'),$('[data-step="1"]'),false)

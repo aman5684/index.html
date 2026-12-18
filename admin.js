@@ -101,7 +101,7 @@ function overview(){
  segments.push(color+' '+pos+'% '+end+'%');pos=end
  return '<div class="key"><i style="background:'+color+'"></i>'+names[s]+'<b>'+n+'</b></div>'
  }).join('')
- return '<div class="stats">'+[['Sales',money(totals.reduce((a,b)=>a+b,0)),'Completed orders'],['Orders',data.length,'Last '+period+' days'],['Pending orders',orders.filter(o=>o.status==='pending').length,'All open orders'],['Low stock',products.filter(p=>!p.pending&&p.stock<=3).length,'3 units or fewer']].map(([n,v,h])=>'<div class="panel">'+n+'<strong>'+v+'</strong><small>'+h+'</small></div>').join('')+'</div>'+
+ return '<div class="stats">'+[['Sales',money(totals.reduce((a,b)=>a+b,0)),'Completed orders'],['Orders',data.length,'Last '+period+' days'],['Pending orders',orders.filter(o=>o.status==='pending').length,'All open orders'],['Low stock',products.filter(p=>p.state!=="deleted"&&!p.pending&&p.stock<=3).length,'3 units or fewer']].map(([n,v,h])=>'<div class="panel">'+n+'<strong>'+v+'</strong><small>'+h+'</small></div>').join('')+'</div>'+
  '<div class="charts"><div class="panel"><h2>Sales trend</h2><small>Completed sales by order date · NPR</small>'+chart+'</div><div class="panel"><h2>Order status</h2><div class="donut" style="background:'+(data.length?'conic-gradient('+segments.join(',')+')':'#edf1f0')+'"><b>'+data.length+'<small>Orders</small></b></div>'+keys+'</div></div>'+
  '<div class="panel"><div class="row"><h2>Recent orders</h2><button class="link" data-view="Orders">View all →</button></div>'+orderTable(orders.slice(0,5))+'</div>'
 }
@@ -116,11 +116,11 @@ function matches(o){return Object.values(o).filter(v=>typeof v==='string'&&!v.st
 function stock(p){if(p.pending)return '<span class="badge pending">Check stock</span>';return '<span class="badge '+(p.stock===0?'cancel':p.stock<=3?'pending':'')+'">'+(p.stock?p.stock+(p.stock<=3?' left · Low stock':' in stock'):'Out of stock')+'</span>'}
 function results(){
  if(view==='Orders')return orderTable(orders.filter(o=>matches(o)&&(!filter||o.status===filter)))
- const list=products.filter(p=>matches(p)&&(!filter||p.size===filter||filter==='pending'&&p.pending||filter==='low'&&!p.pending&&p.stock<=3))
- const edit=p=>'<button data-edit="'+esc(p.sku)+'">'+(cloud&&view==='Inventory'?'Update stock':'Edit product')+'</button>'
+ const list=products.filter(p=>matches(p)&&(filter==="deleted"?p.state==="deleted":p.state!=="deleted"&&(!filter||filter===p.state||filter==="featured"&&p.featured||p.size===filter||filter==='pending'&&p.pending||filter==='low'&&!p.pending&&p.stock<=3)))
+ const edit=p=>p.state==='deleted'?listingControls(p):'<button data-edit="'+esc(p.sku)+'">'+(cloud&&view==='Inventory'?'Update stock':'Edit product')+'</button>'
  if(!list.length)return '<p>No matching products. Try another filter.</p>'
  if(view==='Inventory')return table(['Product','SKU','Size','Stock',''],list.map(p=>'<tr><td><div class="item"><img src="'+esc(p.photo)+'" alt="">'+esc(p.name)+'</div></td><td>'+esc(p.sku)+'</td><td>'+esc(p.size)+'</td><td>'+stock(p)+'</td><td>'+edit(p)+'</td></tr>'))
- return '<div class="cards">'+list.map(p=>'<div class="panel"><img src="'+esc(p.photo)+'" alt=""><h2>'+esc(p.name)+'</h2><p>'+esc(p.size)+' · '+esc(p.cotton)+'</p><b>'+(p.price?money(p.price):'Ask for price')+'</b><div class="row">'+stock(p)+edit(p)+'</div></div>').join('')+'</div>'
+ return '<div class="cards">'+list.map(p=>'<div class="panel"><img src="'+esc(p.photo)+'" alt=""><h2>'+esc(p.name)+'</h2><p>'+esc(p.size)+' · '+esc(p.cotton)+'</p><b>'+(p.price?money(p.price):'Ask for price')+'</b><div class="row">'+stock(p)+edit(p)+'</div>'+(cloud&&p.state!=='deleted'?listingControls(p):'')+'</div>').join('')+'</div>'
 }
 function render(){
  if(cloud)alerts()
@@ -146,8 +146,8 @@ function render(){
  $('period').value=period;$('period').onchange=e=>{period=Number(e.target.value);render()}
  $('page').innerHTML=overview();return
  }
- const options=view==='Orders'?Object.entries(names):[['low','Low stock'],['pending','Check stock'],...sizes.map(s=>[s,s])]
- $('page').innerHTML='<div class="row"><input id="query" type="search" aria-label="Search" placeholder="Search '+view.toLowerCase()+'"><select id="filter" aria-label="Filter"><option value="">All '+(view==='Orders'?'statuses':'sizes')+'</option>'+options.map(([k,s])=>'<option value="'+k+'">'+s+'</option>').join('')+'</select></div><div id="results" class="'+(view==='Products'?'':'panel')+'">'+results()+'</div>'
+ const options=view==='Orders'?Object.entries(names):[...(cloud&&view==='Products'?[['visible','Visible'],['hidden','Hidden'],['featured','Featured offers'],['deleted','Trash']]:[]),['low','Low stock'],['pending','Check stock'],...sizes.map(s=>[s,s])]
+ $('page').innerHTML='<div class="row"><input id="query" type="search" aria-label="Search" placeholder="Search '+view.toLowerCase()+'"><select id="filter" aria-label="Filter"><option value="">All '+(view==='Orders'?'statuses':view==='Products'?'products':'sizes')+'</option>'+options.map(([k,s])=>'<option value="'+k+'">'+s+'</option>').join('')+'</select></div><div id="results" class="'+(view==='Products'?'':'panel')+'">'+results()+'</div>'
  $('query').value=query;$('filter').value=filter
  $('query').oninput=e=>{query=e.target.value;$('results').innerHTML=results()}
  $('filter').onchange=e=>{filter=e.target.value;$('results').innerHTML=results()}
@@ -192,7 +192,7 @@ async function resize(file){
  throw Error('Please choose a smaller photo.')
 }
 function alerts(){
- const low=products.filter(p=>!p.pending&&p.stock<=3),unknown=products.filter(p=>p.pending).length
+ const low=products.filter(p=>p.state!=="deleted"&&!p.pending&&p.stock<=3),unknown=products.filter(p=>p.state!=="deleted"&&p.pending).length
  const out=low.filter(p=>!p.stock).length
  $('alerts').innerHTML=low.length?'<button style="background:#fff0d7;color:#713b0c;width:100%;text-align:left;white-space:normal;margin-bottom:12px" data-view="Inventory" data-filter="low">⚠ Stock alerts · '+(low.length-out)+' low · '+out+' out of stock · Review inventory →</button>':''
  if(unknown)$('alerts').innerHTML+='<button style="margin-bottom:12px" data-view="Inventory" data-filter="pending">'+unknown+' stock counts to enter →</button>'
@@ -248,6 +248,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button')
  if(!b||locked)return
  if(b.dataset.view)navigate(b.dataset.view,b.dataset.filter||'')
+ if(b.dataset.listing)changeListing(b)
  if(b.dataset.order)orderDetails(b.dataset.order)
  if(b.hasAttribute('data-edit'))editor(b.dataset.edit)
 })
@@ -321,12 +322,40 @@ function productEditor(sku){
   for(const k of ['width','length','stock','price'])v[k]=Number(v[k])
   save.disabled=input.disabled=true;state.textContent='Saving…'
   try{
-   const result=await api('admin/product',{...v,photos,sku,revision:p.revision,version:p.version})
+   const result=await api('admin/product',{...v,photos,sku,serial:p.serial,revision:p.revision,version:p.version})
    dialog.close();view='Products';filter='';query=result.sku
    await refresh();$('query').value=query;$('results').innerHTML=results()
    $('note').textContent='Product saved. Clear search to see all products. '
-   const link=document.createElement('a');link.href='product.html?sku='+encodeURIComponent(result.sku);link.target='_blank';link.textContent='View product ↗';$('note').append(link)
+   const link=document.createElement('a');link.href='product.html?sku='+encodeURIComponent(result.sku);link.target='_blank';link.textContent='View product ↗';if(p.state!=='hidden')$('note').append(link)
   }catch(err){warn(err)}finally{save.disabled=input.disabled=false}
  }
+}
+
+
+function listingControls(p){
+ const button=(action,label)=>'<button data-listing="'+action+'" data-sku="'+esc(p.sku)+'">'+label+'</button>'
+ if(p.state==='deleted')return button('restore','Restore as hidden')
+ const hidden=p.state==='hidden'
+ return '<div class="listingActions"><strong>'+(hidden?'Hidden from store':p.featured?(!p.pending&&!p.stock?'Featured · paused until restocked':'★ Featured offer'):'Visible in store')+'</strong>'+
+ (hidden?button('show','Show in store'):button(p.featured?'unfeature':'feature',p.featured?'Remove from featured offers':'Add to featured offers')+button('hide','Hide'))+
+ button('delete','Delete')+'</div>'
+}
+function changeListing(b){
+ const {sku,listing:action}=b.dataset,p=products.find(v=>v.sku===sku)
+ if(!p)return
+ const label=p.name+' · '+p.size
+ async function save(btn){
+  btn.disabled=true
+  try{
+   await api('admin/listing',{sku,action,serial:p.serial,version:p.version})
+   if(dialog.open&&action==='delete')dialog.close()
+   await refresh()
+   $('note').textContent=label+' — '+({show:'visible in store',hide:'hidden from store and removed from offers',feature:!p.pending&&!p.stock?'featured offer paused until restocked':'added to featured offers at '+money(p.price),unfeature:'removed from featured offers',delete:'moved to Trash',restore:'restored to Hidden. Choose Show in store to publish.'})[action]
+  }catch(e){warn(e)}finally{btn.disabled=false}
+ }
+ if(action!=='delete')return save(b)
+ modal('Delete product?','<p><b>'+esc(label)+'</b></p><p>This size will leave the store and featured offers. Past orders stay intact. You can restore it from Products → Trash.</p><div class="row"><button id="cancelDelete">Cancel</button><button id="confirmDelete">Move to Trash</button></div>')
+ $('cancelDelete').onclick=()=>dialog.close()
+ $('confirmDelete').onclick=e=>save(e.currentTarget)
 }
 

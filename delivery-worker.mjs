@@ -38,7 +38,7 @@ export class OrderBook extends DurableObject{
  constructor(ctx,env){
   super(ctx,env)
   this.sql=ctx.storage.sql
-  this.sql.exec('CREATE TABLE IF NOT EXISTS designs(code TEXT PRIMARY KEY,body TEXT);CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY,body BLOB)')
+  this.sql.exec('CREATE TABLE IF NOT EXISTS listings(sku TEXT PRIMARY KEY,state TEXT,featured INTEGER,serial INTEGER);CREATE TABLE IF NOT EXISTS designs(code TEXT PRIMARY KEY,body TEXT);CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY,body BLOB)')
   this.sql.exec("CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, request TEXT UNIQUE NOT NULL, customer TEXT NOT NULL,phone TEXT NOT NULL,address TEXT NOT NULL,lines TEXT NOT NULL,total INTEGER NOT NULL,savings INTEGER NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP,status TEXT DEFAULT 'pending');CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,expires INTEGER,version TEXT);CREATE INDEX IF NOT EXISTS latest ON orders(created DESC);")
   this.sql.exec("CREATE TABLE IF NOT EXISTS customers(username TEXT PRIMARY KEY,salt TEXT,hash TEXT);CREATE TABLE IF NOT EXISTS customer_sessions(hash TEXT PRIMARY KEY,username TEXT,expires INTEGER);CREATE TABLE IF NOT EXISTS inventory(sku TEXT PRIMARY KEY,qty INTEGER,revision INTEGER);CREATE TABLE IF NOT EXISTS purchases(id TEXT PRIMARY KEY,username TEXT,reserved TEXT);")
   this.sql.exec("CREATE TABLE IF NOT EXISTS shipping(id TEXT PRIMARY KEY,info TEXT);CREATE TABLE IF NOT EXISTS promotions(slot INTEGER PRIMARY KEY,code TEXT,percent INTEGER);CREATE TABLE IF NOT EXISTS ratings(print TEXT,username TEXT,stars INTEGER,PRIMARY KEY(print,username))")
@@ -49,7 +49,23 @@ export class OrderBook extends DurableObject{
   for(const {body} of this.sql.exec('SELECT body FROM designs ORDER BY rowid DESC').toArray()){
    for(const p of JSON.parse(body))all.set(p.sku,p)
   }
+  const defaults=new Set(['D05-DOUBLE','A03-QUEEN','A06-KING','K05-KIDS','V01-QUEEN'])
+  const listings=new Map(this.sql.exec('SELECT * FROM listings').toArray().map(r=>[r.sku,r]))
+  for(const [sku,p] of all){
+   const r=listings.get(sku)
+   all.set(sku,{...p,state:r?.state||'visible',featured:r?r.featured:(defaults.has(sku)?1:0),serial:r?.serial||0})
+  }
   return all
+ }
+ listing(d){
+  const p=this.catalogue().get(d.sku)
+  if(!p||p.serial!==d.serial||p.version!==d.version)return fail('Product changed. Refresh the list.',409)
+  const allowed={visible:['hide','delete','feature','unfeature'],hidden:['show','delete'],deleted:['restore']}
+  if(!allowed[p.state].includes(d.action))return fail('Action unavailable.',409)
+  const state=({hide:'hidden',delete:'deleted',show:'visible',restore:'hidden'})[d.action]||p.state
+  const featured=d.action==='feature'?Date.now():0
+  this.sql.exec('INSERT OR REPLACE INTO listings VALUES(?,?,?,?)',p.sku,state,featured,p.serial+1)
+  return json({ok:true})
  }
  saveProduct(d){
   const {name,size,cotton,description,stock,price,width,length,photos}=d
@@ -57,7 +73,7 @@ export class OrderBook extends DurableObject{
   if(!valid(name,100)||!valid(cotton,60)||!valid(description,1600)||!['Single','Double','Queen','King','Super King','Kids'].includes(size))return fail('Check product fields. Angle brackets are not supported.')
   if(![width,length].every(n=>Number.isFinite(n)&&n>=1&&n<=1000)||!Number.isInteger(price)||price<1||price>10000000||!Number.isInteger(stock)||stock<0||stock>999999)return fail('Check dimensions, price and stock.')
   const list=this.inventory(),old=list.find(v=>v.sku===d.sku)
-  if(d.sku&&(!old||old.revision!==d.revision||old.version!==d.version))return fail('Product or stock changed. Refresh and reopen the product.',409)
+  if(d.sku&&(!old||old.state==="deleted"||old.serial!==d.serial||old.revision!==d.revision||old.version!==d.version))return fail('Product or stock changed. Refresh and reopen the product.',409)
   if(!old&&!['D','A','K','V','N'].includes(d.category))return fail('Select a collection.')
   const code=old?old.sku.split('-')[0]:d.category+crypto.randomUUID().replaceAll('-','').slice(0,12)
   const sku=old?.sku||code+'-01',siblings=list.filter(v=>v.sku.split('-')[0]===code)
@@ -123,7 +139,7 @@ export class OrderBook extends DurableObject{
   const session=await digest(token)
   const headers=(v,t)=>({'Set-Cookie':cookie+'='+v+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+t+(secure?'; Secure':'')})
   const ip=req.headers.get('CF-Connecting-IP')||'local'
-  if(!post&&path==='catalog')return json({items:this.inventory().map(({stock,revision,version,...p})=>({...p,stock:p.pending?0:Number(stock>0)}))})
+  if(!post&&path==='catalog')return json({items:this.inventory().filter(p=>p.state==="visible").map(({stock,revision,version,state,serial,...p})=>({...p,stock:p.pending?0:Number(stock>0)}))})
   if(!post&&path.startsWith('photo/')){
    const id=path.slice(6)
    const row=validKey(id)&&this.sql.exec('SELECT body FROM photos WHERE id=?',id).toArray()[0]
@@ -184,6 +200,7 @@ export class OrderBook extends DurableObject{
    return json({ok:true},200,headers('',0))
   }
   if(!token||!this.sql.exec('SELECT 1 FROM sessions WHERE hash=? AND expires>? AND version=?',session,Date.now(),this.env.ADMIN_KEY_HASH).toArray().length)return fail('Admin sign-in required.',401)
+  if(path==='admin/listing'&&post)return this.ctx.storage.transactionSync(()=>this.listing(data))
   if(path==='admin/product'&&post){
    try{data=await req.json()}catch{return fail('Invalid product.')}
    if(!data||typeof data!=='object')return fail('Invalid product.')
@@ -201,7 +218,7 @@ export class OrderBook extends DurableObject{
   }
   if(path==='admin/inventory'&&!post)return json({items:this.inventory()})
   if(path==='admin/stock'&&post){
-   if(!this.catalogue().has(data.sku)||!Number.isSafeInteger(data.qty)||data.qty<0||data.qty>999999)return fail('Enter a valid stock quantity.')
+   if(!["visible","hidden"].includes(this.catalogue().get(data.sku)?.state)||!Number.isSafeInteger(data.qty)||data.qty<0||data.qty>999999)return fail('Enter a valid stock quantity.')
    const rev=this.sql.exec('SELECT revision FROM inventory WHERE sku=?',data.sku).toArray()[0]?.revision??0
    if(rev!==data.revision)return fail('Stock changed. Close and refresh before editing.',409)
    this.sql.exec('INSERT OR REPLACE INTO inventory VALUES(?,?,?)',data.sku,data.qty,rev+1)
@@ -234,7 +251,7 @@ export class OrderBook extends DurableObject{
   const current=this.catalogue()
   for(const line of lines){
    const p=current.get(line?.sku)
-   if(!p||seen.has(p.sku)||!Number.isSafeInteger(line.qty)||line.qty<1||line.qty>99||!p.price||p.price!==line.price||(!p.pending&&p.stock<line.qty))return fail('An item or price changed. Refresh your cart.',409)
+   if(!p||p.state!=="visible"||seen.has(p.sku)||!Number.isSafeInteger(line.qty)||line.qty<1||line.qty>99||!p.price||p.price!==line.price||(!p.pending&&p.stock<line.qty))return fail('An item or price changed. Refresh your cart.',409)
    seen.add(p.sku)
    items.push({sku:p.sku,name:p.name,size:p.size,cotton:p.cotton,price:p.price,qty:line.qty})
   }
