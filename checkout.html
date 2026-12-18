@@ -13,13 +13,28 @@
 <button type="button" id="switchMode" style="background:white;color:#087568">New customer? Create account</button>
 </form></section>
 <div class="row" id="identity" hidden style="margin-bottom:16px"><span id="signedAs"></span><button style="width:auto;padding:8px 16px;margin:0" id="signOut">Sign out</button></div>
-<div id="layout" hidden><section><h2>Delivery details</h2>
+<div id="layout" hidden><section>
 <form id="delivery" method="post" action="/api/delivery">
-<label>Full name<input name="name" required minlength="2" maxlength="80" autocomplete="name" placeholder="Your full name"></label>
-<label>Mobile number<input type="tel" name="phone" required maxlength="22" autocomplete="tel" inputmode="tel" placeholder="98XXXXXXXX"></label>
-<label>Delivery address<textarea name="address" required minlength="8" maxlength="420" rows="4" autocomplete="street-address" placeholder="House or street, nearby landmark, ward, city and district"></textarea></label>
-<p>We’ll use these details to contact you and arrange delivery. We’ll confirm stock and any delivery fee with you before dispatch. No payment is taken here.</p>
-<p id="error" role="alert"></p><button disabled id="place">Place order</button></form></section>
-<section class="summary"><div class="row"><h2>Your order</h2><a href="/#bag">Edit cart</a></div><div id="items"></div><div id="totals"></div></section></div>
-<section id="message" hidden aria-live="polite"></section></main>
-<script src="catalog.js"></script><script src="bundle.js"></script><script src="checkout.js?v=stock7"></script></body></html>
+<h2>1. Contact information</h2>
+<div class="pair"><label>Full name *<input name="name" required minlength="2" maxlength="80" autocomplete="name" placeholder="Your full name"></label>
+<label>Email<input type="email" name="email" maxlength="120" autocomplete="email" placeholder="Optional"></label></div>
+<div class="pair"><label>Phone number *<input type="tel" name="phone" required maxlength="22" autocomplete="tel" inputmode="tel" placeholder="98XXXXXXXX"></label>
+<label>Alternate phone<input type="tel" name="alternate" maxlength="22" inputmode="tel" placeholder="Optional"></label></div>
+<label>Order note<textarea name="note" rows="2" maxlength="400" placeholder="Anything we should know?"></textarea></label>
+<h2>2. Delivery address</h2>
+<label>City or district *<input name="city" required minlength="2" maxlength="80" list="cities" autocomplete="address-level2" placeholder="Choose or type your location"></label>
+<datalist id="cities"><option value="Kathmandu"></option><option value="Lalitpur"></option><option value="Bhaktapur"></option><option value="Pokhara"></option><option value="Butwal"></option><option value="Bharatpur"></option><option value="Chitwan"></option><option value="Biratnagar"></option><option value="Dharan"></option><option value="Itahari"></option><option value="Birgunj"></option><option value="Hetauda"></option><option value="Janakpur"></option><option value="Nepalgunj"></option><option value="Dhangadhi"></option><option value="Birtamod"></option><option value="Jhapa"></option><option value="Kavrepalanchok"></option><option value="Kirtipur"></option><option value="Bhairahawa"></option></datalist>
+<label>Address *<textarea name="address" required minlength="8" maxlength="420" rows="2" autocomplete="street-address" placeholder="Street, ward and house number"></textarea></label>
+<label>Nearby landmark<input name="landmark" maxlength="160" placeholder="Optional"></label>
+<h2>3. Payment method</h2>
+<label class="cod"><input name="payment" type="radio" checked value="cod"> Cash on delivery</label>
+<p>Pay when your order arrives. We’ll call to confirm availability and the delivery fee before dispatch.</p>
+</form></section>
+<section class="summary"><div class="row"><h2>Order summary</h2><a href="/#bag">Edit cart</a></div><div id="items"></div>
+<div id="coupon"><div class="pair"><input aria-label="Promo code" id="couponCode" maxlength="24" placeholder="Promo code"><button type="button" id="applyCode">Apply</button></div><p id="couponStatus" role="status"></p></div>
+<div id="totals"></div><p id="error" role="alert"></p><button form="delivery" disabled id="place">Place order</button><p>Delivery fees are additional. Prices and stock are checked when you place your order.</p></section></div>
+<style>
+main{width:min(1120px,94%)}#layout{grid-template-columns:1.23fr 1fr;gap:32px}#delivery h2{font-size:20px;margin-top:20px;border-top:1px solid #dae4df;padding-top:22px}#delivery h2:first-child{border:0;padding:0;margin-top:0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}label{font-size:15px;font-weight:600}label input,label textarea{font-weight:400;min-width:0}.cod{display:flex;align-items:center;gap:12px;border:1px solid #098478;background:#f1fbf9;border-radius:7px;padding:18px}.cod input{width:auto;accent-color:#087568;margin:0}#coupon .pair{grid-template-columns:1fr auto;margin-top:14px}#coupon button,#coupon input{margin:0;min-width:0}.summary{position:sticky;top:16px}.summary .item{overflow-wrap:anywhere}.summary .item span{white-space:nowrap}
+@media(max-width:730px){#layout{flex-direction:column;gap:16px}.summary{position:static}.pair{grid-template-columns:1fr;gap:0}}
+</style><section id="message" hidden aria-live="polite"></section></main>
+<script src="catalog.js"></script><script src="bundle.js"></script><script src="checkout.js?v=shop18"></script></body></html>

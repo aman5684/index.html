@@ -40,6 +40,7 @@ export class OrderBook extends DurableObject{
   this.sql=ctx.storage.sql
   this.sql.exec("CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, request TEXT UNIQUE NOT NULL, customer TEXT NOT NULL,phone TEXT NOT NULL,address TEXT NOT NULL,lines TEXT NOT NULL,total INTEGER NOT NULL,savings INTEGER NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP,status TEXT DEFAULT 'pending');CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,expires INTEGER,version TEXT);CREATE INDEX IF NOT EXISTS latest ON orders(created DESC);")
   this.sql.exec("CREATE TABLE IF NOT EXISTS customers(username TEXT PRIMARY KEY,salt TEXT,hash TEXT);CREATE TABLE IF NOT EXISTS customer_sessions(hash TEXT PRIMARY KEY,username TEXT,expires INTEGER);CREATE TABLE IF NOT EXISTS inventory(sku TEXT PRIMARY KEY,qty INTEGER,revision INTEGER);CREATE TABLE IF NOT EXISTS purchases(id TEXT PRIMARY KEY,username TEXT,reserved TEXT);")
+  this.sql.exec("CREATE TABLE IF NOT EXISTS shipping(id TEXT PRIMARY KEY,info TEXT);CREATE TABLE IF NOT EXISTS promotions(slot INTEGER PRIMARY KEY,code TEXT,percent INTEGER);CREATE TABLE IF NOT EXISTS ratings(print TEXT,username TEXT,stars INTEGER,PRIMARY KEY(print,username))")
   this.limits=new Map()
  }
  inventory(){
@@ -86,6 +87,15 @@ export class OrderBook extends DurableObject{
    try{data=await req.json()}catch{return fail('Invalid form.')}
    if(!data||typeof data!=='object')return fail('Invalid form.')
   }
+  if(path==='ratings'&&!post){
+   const print=url.searchParams.get('print')
+   return json({ratings:this.sql.exec('SELECT stars,count(*) AS n FROM ratings WHERE print=? GROUP BY stars',print).toArray()})
+  }
+  if(path==='promo'&&post){
+   if(this.blocked('promo:'+ip,40))return fail('Please try later.',429)
+   const promo=this.sql.exec('SELECT percent FROM promotions WHERE slot=1 AND code=?',String(data.code).trim().toUpperCase()).toArray()[0]
+   return promo?json(promo):fail('This code is not active.',404)
+  }
   if(path==='delivery'&&!post)return json({delivery:true})
   if(post&&['customer/login','customer/register'].includes(path)){
    if(this.blocked('customer:'+ip,20))return fail('Try again in 10 minutes.',429)
@@ -97,6 +107,14 @@ export class OrderBook extends DurableObject{
    if(!user)return fail('Sign in to place an order.',401)
    if(path==='customer/me'&&!post)return json(user)
    if(path==='customer/logout'&&post){this.sql.exec('DELETE FROM customer_sessions WHERE hash=?',key);return json({ok:true})}
+   if(path==='customer/rate'&&post){
+    const {sku,stars}=data
+    if(!products.has(sku)||!Number.isInteger(stars)||stars<1||stars>5)return fail('Choose 1 to 5 stars.')
+    const print=sku.split('-')[0]
+    if(!this.sql.exec("SELECT 1 FROM purchases p JOIN orders o ON p.id=o.id WHERE p.username=? AND o.status='complete' AND instr(o.lines,?)>0 LIMIT 1",user.username,'"sku":"'+print+'-').toArray().length)return fail('Only customers with a completed order for this design can rate it.',403)
+    this.sql.exec('INSERT OR REPLACE INTO ratings VALUES(?,?,?)',print,user.username,stars)
+    return json({ok:true})
+   }
    if(path!=='delivery')return fail('Not found.',404)
    if(this.blocked('order:'+ip,30))return fail('Please wait a few minutes before retrying.',429)
    return this.ctx.storage.transactionSync(()=>this.order(data,user.username))
@@ -119,6 +137,16 @@ export class OrderBook extends DurableObject{
    return json({ok:true},200,headers('',0))
   }
   if(!token||!this.sql.exec('SELECT 1 FROM sessions WHERE hash=? AND expires>? AND version=?',session,Date.now(),this.env.ADMIN_KEY_HASH).toArray().length)return fail('Admin sign-in required.',401)
+  if(path==='admin/promo'){
+   if(!post)return json(this.sql.exec('SELECT code,percent FROM promotions WHERE slot=1').toArray()[0]||{})
+   if(data.disable===true)this.sql.exec('DELETE FROM promotions WHERE slot=1')
+   else{
+    const code=String(data.code||'').trim().toUpperCase()
+    if(!/^[A-Z0-9-]{3,24}$/.test(code)||!Number.isInteger(data.percent)||data.percent<1||data.percent>99)return fail('Enter a code and a percentage from 1 to 99.')
+    this.sql.exec('INSERT OR REPLACE INTO promotions VALUES(1,?,?)',code,data.percent)
+   }
+   return json({ok:true})
+  }
   if(path==='admin/inventory'&&!post)return json({items:this.inventory()})
   if(path==='admin/stock'&&post){
    if(!products.has(data.sku)||!Number.isSafeInteger(data.qty)||data.qty<0||data.qty>999999)return fail('Enter a valid stock quantity.')
@@ -130,7 +158,7 @@ export class OrderBook extends DurableObject{
   if(path==='admin/orders'&&!post){
    const before=Number(url.searchParams.get('before')||Number.MAX_SAFE_INTEGER)
    if(!Number.isSafeInteger(before))return fail('Invalid page.')
-   const orders=this.sql.exec('SELECT rowid AS cursor,id,customer,phone,address,lines,total,savings,created,status FROM orders WHERE rowid<? ORDER BY rowid DESC LIMIT 100',before).toArray().map(o=>({...o,store:o.address,lines:JSON.parse(o.lines)}))
+   const orders=this.sql.exec('SELECT rowid AS cursor,id,customer,phone,address,lines,total,savings,created,status,(SELECT info FROM shipping WHERE shipping.id=orders.id) AS info FROM orders WHERE rowid<? ORDER BY rowid DESC LIMIT 100',before).toArray().map(o=>({...o,info:JSON.parse(o.info||"{}"),store:o.address,lines:JSON.parse(o.lines)}))
    return json({delivery:true,orders,next:orders.length===100?orders.at(-1).cursor:null})
   }
   if(path==='admin/order'&&post){
@@ -157,16 +185,39 @@ export class OrderBook extends DurableObject{
    seen.add(p.sku)
    items.push({sku:p.sku,name:p.name,size:p.size,cotton:p.cotton,price:p.price,qty:line.qty})
   }
-  const {total,quote,saved}=globalThis.doubleBundle(items)
+  const {total:base,quote,saved}=globalThis.doubleBundle(items)
   if(quote)return fail('For four or more Double Bed sheets, request a WhatsApp quote.',409)
-  if(data.total!==total)return fail('Price changed. Refresh checkout.',409)
+  const info={}
+  for(const [field,len] of Object.entries({email:120,alternate:22,note:400,city:80,landmark:160,code:24})){
+   const v=data[field]??''
+   if(!clean(v,0,len))return fail('Check your '+field+' field.')
+   info[field]=v.trim()
+  }
+  if(info.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(info.email))return fail('Check your email address.')
+  if(info.alternate&&!/^(?:\+?977)?9\d{9}$/.test(info.alternate.replace(/[\s-]/g,'')))return fail('Check your alternate number.')
+  if(data.payment==='cod'){
+   if(info.city.length<2)return fail('Choose a city or district.')
+   info.payment='Cash on delivery'
+  }
+  info.code=info.code.toUpperCase()
   const details=[name.trim(),phone,address.trim(),JSON.stringify(items)]
   const prior=this.sql.exec('SELECT id,total,customer,phone,address,lines FROM orders WHERE request=?',key).toArray()[0]
   if(prior){
    if(!this.sql.exec('SELECT id FROM purchases WHERE id=? AND username=?',prior.id,username).toArray().length)return fail('Please reopen your cart.',409)
    if([prior.customer,prior.phone,prior.address,prior.lines].some((s,i)=>s!==details[i]))return fail('This cart already has an order. Contact the store before ordering again.',409)
+   const record=this.sql.exec('SELECT info FROM shipping WHERE id=?',prior.id).toArray()[0]
+   const orig=JSON.parse(record?.info||'{}')
+   if(prior.total!==data.total||Object.keys(info).some(k=>(orig[k]||'')!==info[k]))return fail('This order was already received. Contact the store to change it.',409)
    return json({id:prior.id,total:prior.total})
   }
+  if(info.code){
+   const promo=this.sql.exec('SELECT percent FROM promotions WHERE slot=1 AND code=?',info.code).toArray()[0]
+   if(!promo)return fail('Promo code expired. Remove it and try again.',409)
+   if(saved)return fail('Codes cannot be combined with bundle savings.',409)
+   info.discount=Math.floor(base*promo.percent/100)
+  }
+  const total=base-(info.discount||0)
+  if(data.total!==total)return fail('Price changed. Refresh checkout.',409)
   const reserved=[]
   for(const line of items){
    const count=this.sql.exec('SELECT qty FROM inventory WHERE sku=?',line.sku).toArray()[0]
@@ -176,6 +227,7 @@ export class OrderBook extends DurableObject{
   }
   for(const l of reserved)this.sql.exec('UPDATE inventory SET qty=qty-?,revision=revision+1 WHERE sku=?',l.qty,l.sku)
   const id=crypto.randomUUID()
+  this.sql.exec('INSERT INTO shipping VALUES(?,?)',id,JSON.stringify(info))
   this.sql.exec('INSERT INTO purchases VALUES(?,?,?)',id,username,JSON.stringify(reserved))
   this.sql.exec('INSERT INTO orders(id,request,customer,phone,address,lines,total,savings) VALUES(?,?,?,?,?,?,?,?)',id,key,...details,total,saved)
   return json({id,total},201)

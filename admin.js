@@ -127,6 +127,20 @@ function render(){
  $('heading').textContent=view
  document.querySelector('nav').innerHTML=views.map((v,i)=>'<button data-view="'+v+'" class="'+(view===v?'active':'')+'"><svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+v+'</button>').join('')
  $('tools').innerHTML=(view==='Overview'?'<select id="period" aria-label="Report period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>':'')+'<button id="refresh">Refresh</button>'+(view==='Orders'||cloud?'':'<button class="primary" data-edit="">+ Add product</button>')
+ if(cloud){
+  const promo=document.createElement('button');promo.textContent='Promo code';$('tools').append(promo)
+  promo.onclick=async()=>{
+   try{
+    const current=await api('admin/promo')
+    modal('Store promo code','<form id="promoForm"><p>One active code at a time. Applies only to orders without a Double Bed bundle discount.</p><label>Code<input required id="promoName" pattern="[a-zA-Z0-9-]{3,24}" maxlength="24" value="'+esc(current.code||'')+'"></label><label>Discount (%)<input type="number" min="1" max="99" id="percent" required value="'+(current.percent||'')+'"></label><button class="primary">Activate code</button>'+(current.code?' <button type="button" id="disablePromo">Deactivate</button>':'')+'</form>')
+    async function update(data){
+     try{await api('admin/promo',data);dialog.close();$('note').textContent=data.disable?'Promo disabled':'Promo code activated.'}catch(e){warn(e)}
+    }
+    $('promoForm').onsubmit=e=>{e.preventDefault();update({code:$('promoName').value,percent:$('percent').valueAsNumber})}
+    if($('disablePromo'))$('disablePromo').onclick=()=>update({disable:true})
+   }catch(e){warn(e)}
+  }
+ }
  $('refresh').onclick=()=>refresh().catch(warn)
  if(view==='Overview'){
  $('period').value=period;$('period').onchange=e=>{period=Number(e.target.value);render()}
@@ -144,7 +158,9 @@ function modal(title,body){
 }
 function orderDetails(id){
  const o=orders.find(v=>v.id===id)
- modal('Order #'+id.slice(0,9),'<p>'+badge(o.status)+' · '+displayDate(o)+'</p><p>'+esc(o.id)+'</p><p><b>'+esc(o.customer)+'</b> · '+esc(o.phone)+'</p><p>'+(o.address?'Delivery address · ':'Pickup at ')+esc(o.store)+'</p><hr>'+o.lines.map(l=>'<p>'+l.qty+' × '+esc(l.name)+' · '+esc(l.size)+' · '+esc(l.sku)+' · '+money(l.price*l.qty)+'</p>').join('')+(o.savings?'<p>Double Bed discount − '+money(o.savings)+'</p>':'')+'<p><b>Items total '+money(o.total)+'</b></p>'+(o.status==='pending'?'<div class="row"><button data-status="cancel">Cancel order</button><button class="primary" data-status="complete">Mark completed</button></div>':''))
+ const extra=o.info||{}
+ const shipping=[['City / district',extra.city],['Landmark',extra.landmark],['Email',extra.email],['Alternate phone',extra.alternate],['Note',extra.note],['Payment',extra.payment],['Promo',extra.code&&extra.code+' · − '+money(extra.discount)]].filter(v=>v[1]).map(([label,value])=>'<p><b>'+label+'</b> · '+esc(value)+'</p>').join('')
+ modal('Order #'+id.slice(0,9),'<p>'+badge(o.status)+' · '+displayDate(o)+'</p><p>'+esc(o.id)+'</p><p><b>'+esc(o.customer)+'</b> · '+esc(o.phone)+'</p><p>'+(o.address?'Delivery address · ':'Pickup at ')+esc(o.store)+'</p>'+shipping+'<hr>'+o.lines.map(l=>'<p>'+l.qty+' × '+esc(l.name)+' · '+esc(l.size)+' · '+esc(l.sku)+' · '+money(l.price*l.qty)+'</p>').join('')+(o.savings?'<p>Double Bed discount − '+money(o.savings)+'</p>':'')+'<p><b>Items total '+money(o.total)+'</b></p>'+(o.status==='pending'?'<div class="row"><button data-status="cancel">Cancel order</button><button class="primary" data-status="complete">Mark completed</button></div>':''))
  for(const b of dialog.querySelectorAll('[data-status]'))b.onclick=()=>{
   const status=b.dataset.status
   $('body').innerHTML='<p>'+(status==='cancel'?(o.address?'Cancel this order and restore any reserved stock?':'Cancel this order and return its items to stock?'):(o.address?'Mark this delivery complete?':'Confirm payment and pickup for '+money(o.total)+'?'))+'</p><div class="row"><button id="back">Back</button><button id="confirm" class="primary">Confirm</button></div>'

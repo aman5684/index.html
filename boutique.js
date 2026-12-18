@@ -68,19 +68,32 @@ window.matchesFacets=p=>Object.keys(fields).every(k=>{
  return [...sel].some(c=>k==='Price'?p.price>0&&Number(c.value)===(p.price<2000?0:p.price<2500?1:2):fields[k][c.value]===value)
 })
 if(collection){
+ filters.insertAdjacentHTML('afterbegin','<h3>Price · NPR</h3><div class="priceFields"><label>From<input id="minPrice" type="number" min="0" placeholder="0"></label><label>To<input id="maxPrice" type="number" min="0" placeholder="'+Math.max(...collection.map(p=>p.price))+'"></label></div>')
+ const grid=group[0].parentElement
+ grid.insertAdjacentHTML('beforebegin','<div class="sortRow"><span id="matchCount" role="status"></span><label>Sort by <select id="orderBy"><option value="featured">Featured</option><option value="new">Newest</option><option value="asc">Price ↑</option><option value="desc">Price ↓</option><option value="name">Name A–Z</option></select></label></div>')
  const render=()=>{
   let found=0
   group.forEach(a=>{
-   const items=collection.filter(p=>p.sku.split('-')[0]===a.dataset.print&&window.matchesFacets(p))
+   const items=collection.filter(p=>p.sku.split('-')[0]===a.dataset.print&&window.matchesFacets(p)&&p.price>=Number($('minPrice').value)&&p.price<=Number($('maxPrice').value||Infinity))
    a.hidden=!items.length
-   if(items.length){found++;a.querySelector('span').textContent=items.map(p=>p.size+' NPR '+p.price.toLocaleString('en-IN')).join(' · ')}
+   if(items.length){a.dataset.price=Math.min(...items.map(p=>p.price));found++;a.querySelector('span').textContent=items.map(p=>p.size+' NPR '+p.price.toLocaleString('en-IN')).join(' · ')}
   })
   $('noPrints').hidden=!!found
+  $('matchCount').textContent='Showing '+found+(found===1?' design':' designs')
+  const order=$('orderBy').value
+  const ordered=[...group]
+  if(order==='new')ordered.reverse()
+  if(order==='name')ordered.sort((a,b)=>a.textContent.localeCompare(b.textContent))
+  if(['asc','desc'].includes(order))ordered.sort((a,b)=>(a.dataset.price-b.dataset.price)*(order==='asc'?1:-1))
+  grid.append(...ordered)
  }
+ $('orderBy').onchange=render
+ $('minPrice').oninput=$('maxPrice').oninput=render
  filters.onchange=render
+ render()
  if(filters.childElementCount){
   const reset=document.createElement('button');reset.textContent='Clear filters'
-  reset.onclick=()=>{filters.querySelectorAll('input').forEach(i=>i.checked=false);render()};filters.append(reset)
+  reset.onclick=()=>{$("minPrice").value=$("maxPrice").value="";filters.querySelectorAll('input').forEach(i=>i.checked=false);render()};filters.append(reset)
  }
  filters.insertAdjacentHTML('beforeend','<h3>Collections</h3><a href="double-cotton-bedsheets.html">Double Bed</a><a href="anokhi-cotton-bedsheets.html">Anokhi</a><a href="velvet-bedsheet-sets.html">Velvet Sets</a><a href="kids-bedsheets.html">Kids Print</a>')
 }
